@@ -19,16 +19,36 @@ function getUserFromToken(token: string | null): any {
 // GET - Fetch cart items
 export async function GET(req: Request) {
     try {
-        const token = req.headers.get('authorization')?.replace('Bearer ', '') || null;
-        const user = getUserFromToken(token);
+        // Support both auth token and userId query parameter
+        const { searchParams } = new URL(req.url);
+        const userIdParam = searchParams.get('userId');
 
-        if (!user) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        let userId: string | null = null;
+
+        // Try to get userId from query parameter first (for checkout page)
+        if (userIdParam) {
+            userId = userIdParam;
+        } else {
+            // Fall back to auth token
+            const token = req.headers.get('authorization')?.replace('Bearer ', '') || null;
+            const user = getUserFromToken(token);
+
+            if (!user) {
+                return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+            }
+            userId = user.id;
         }
 
-        const items = db.prepare('SELECT * FROM cart WHERE user_id = ?').all(user.id);
+        const items = db.prepare('SELECT * FROM cart WHERE user_id = ?').all(userId);
 
-        return NextResponse.json({ items });
+        console.log('[Cart API] Fetched cart for user:', userId, '- Items:', items.length);
+
+        return NextResponse.json({
+            items,
+            success: true,
+            total: (items as any[]).reduce((sum, item: any) => sum + (item.price || 0) * item.quantity, 0),
+            itemCount: (items as any[]).reduce((sum, item: any) => sum + item.quantity, 0)
+        });
     } catch (error) {
         console.error('Get cart error:', error);
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

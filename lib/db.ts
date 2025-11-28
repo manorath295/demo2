@@ -68,6 +68,7 @@ const initDb = () => {
       interaction_type TEXT CHECK(interaction_type IN ('click', 'view', 'add_to_cart', 'purchase')),
       product_embedding TEXT,
       product_name TEXT,
+      price REAL,
       created_at INTEGER DEFAULT (unixepoch()),
       FOREIGN KEY(user_id) REFERENCES users(id)
     )

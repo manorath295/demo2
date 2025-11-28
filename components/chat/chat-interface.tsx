@@ -77,7 +77,7 @@ export function ChatInterface({
       const storedUser = localStorage.getItem("user")
       const userId = storedUser ? JSON.parse(storedUser).id : null
 
-      const response = await fetch("/api/chat", {
+      const response = await fetch("/api/chat-langchain", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -97,6 +97,21 @@ export function ChatInterface({
 
       const data = await response.json()
       console.log("Dataaaaa:", data)
+
+      // Check if checkout URL is present
+      if (data.checkoutUrl) {
+        // Show confirmation dialog
+        const confirmCheckout = window.confirm(
+          `Ready to checkout! You have items totaling in your cart.\n\nDo you want to proceed to payment?`
+        )
+
+        if (confirmCheckout) {
+          // Redirect to checkout page
+          window.location.href = data.checkoutUrl
+          return // Stop further processing
+        }
+      }
+
       const assistantMessage: ExtendedMessage = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
@@ -132,6 +147,7 @@ export function ChatInterface({
   const handleQuickAction = (action: string) => {
     setInputValue(action)
   }
+  console.log("messages dekh le bhai", messages)
 
   return (
     <div className="flex flex-1 flex-col">

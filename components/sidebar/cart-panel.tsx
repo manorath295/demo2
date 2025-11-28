@@ -32,7 +32,7 @@ export function CartPanel({ cart, onUpdateQuantity, onRemoveItem }: CartPanelPro
 
     try {
       // Call the API to validate coupon
-      const response = await fetch("/api/chat", {
+      const response = await fetch("/api/chat-langchain", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

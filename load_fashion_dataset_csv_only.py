@@ -43,8 +43,95 @@ def generate_image_url(product_id: str) -> str:
     return urls[0]  # Return primary URL
 
 
+def generate_price(product_id: str, article_type: str, master_category: str, 
+                   gender: str, season: str, usage: str) -> dict:
+    """
+    Generate consistent price based on product attributes
+    Returns: {price, original_price, discount_percentage}
+    """
+    import random
+    
+    # Use product ID as seed for consistency
+    random.seed(int(product_id) if product_id.isdigit() else hash(product_id))
+    
+    # Base price by category (ADJUSTED FOR MORE AFFORDABLE PRICES)
+    base_prices = {
+        'Apparel': (300, 2000),      # Lower range for jeans/shirts
+        'Accessories': (200, 1500),
+        'Footwear': (600, 3500),     # Reduced from 800-5000
+        'Personal Care': (150, 1200),
+        'Sporting Goods': (400, 3000),
+        'Free Items': (0, 100),
+        'Home': (300, 2000)
+    }
+    
+    min_price, max_price = base_prices.get(master_category, (300, 1500))
+    
+    # Generate base price
+    base_price = random.randint(min_price, max_price)
+    
+    # Apply modifiers (REDUCED MULTIPLIERS)
+    if usage in ['Formal', 'Party']:
+        base_price = int(base_price * 1.2)  # +20% (was +30%)
+    elif usage == 'Ethnic':
+        base_price = int(base_price * 1.15)  # +15% (was +20%)
+    
+    if season == 'Winter':
+        base_price = int(base_price * 1.1)  # +10% (was +15%)
+    
+    # Round to nearest 50
+    price = round(base_price / 50) * 50
+    
+    # Ensure minimum price
+    if price < 200:
+        price = 200
+    
+    # Generate discount (10% - 40%)
+    discount_pct = random.randint(10, 40)
+    original_price = int(price / (1 - discount_pct / 100))
+    
+    return {
+        'price': price,
+        'original_price': original_price,
+        'discount_percentage': discount_pct
+    }
+
+
+def generate_rating(product_id: str) -> dict:
+    """
+    Generate realistic rating and reviews count
+    Returns: {rating, reviews_count}
+    """
+    import random
+    import numpy as np
+    
+    seed_val = int(product_id) if product_id.isdigit() else hash(product_id)
+    random.seed(seed_val)
+    np.random.seed(seed_val % (2**32))  # NumPy seed must be < 2^32
+    
+    # Normal distribution centered at 4.0, std 0.6
+    rating = np.random.normal(4.0, 0.6)
+    rating = max(1.0, min(5.0, rating))  # Clamp to [1.0, 5.0]
+    rating = round(rating, 1)
+    
+    # Reviews count: higher for better ratings
+    if rating >= 4.5:
+        reviews_count = random.randint(500, 5000)
+    elif rating >= 4.0:
+        reviews_count = random.randint(200, 2000)
+    elif rating >= 3.5:
+        reviews_count = random.randint(50, 500)
+    else:
+        reviews_count = random.randint(10, 200)
+    
+    return {
+        'rating': rating,
+        'reviews_count': reviews_count
+    }
+
+
 async def create_fashion_product_node(tx, product: dict):
-    """Create a fashion product node in Neo4j with CDN image URL"""
+    """Create a fashion product node in Neo4j with CDN image URL, price, and rating"""
     
     # Use provided image URL or fallback to generator
     image_url = product.get('image_url') or generate_image_url(str(product.get('id', '')))
@@ -55,6 +142,18 @@ async def create_fashion_product_node(tx, product: dict):
     gender_norm = (product.get('gender') or '').lower().strip()
     season_norm = (product.get('season') or '').lower().strip()
     usage_norm = (product.get('usage') or '').lower().strip()
+    
+    # Generate price and rating
+    product_id = str(product.get('id', ''))
+    price_data = generate_price(
+        product_id,
+        product.get('articleType', ''),
+        product.get('masterCategory', ''),
+        product.get('gender', ''),
+        product.get('season', ''),
+        product.get('usage', '')
+    )
+    rating_data = generate_rating(product_id)
     
     query = """
     MERGE (p:FashionProduct {id: $id})
@@ -74,12 +173,17 @@ async def create_fashion_product_node(tx, product: dict):
         p.season_norm = $season_norm,
         p.usage_norm = $usage_norm,
         p.category = 'fashion',
-        p.source = 'kaggle_fashion_dataset'
+        p.source = 'kaggle_fashion_dataset',
+        p.price = $price,
+        p.original_price = $original_price,
+        p.discount_percentage = $discount_percentage,
+        p.rating = $rating,
+        p.reviews_count = $reviews_count
     RETURN p
     """
     
     await tx.run(query,
-        id=str(product.get('id', '')),
+        id=product_id,
         gender=product.get('gender', ''),
         masterCategory=product.get('masterCategory', ''),
         subCategory=product.get('subCategory', ''),
@@ -94,7 +198,12 @@ async def create_fashion_product_node(tx, product: dict):
         color_norm=color_norm,
         gender_norm=gender_norm,
         season_norm=season_norm,
-        usage_norm=usage_norm
+        usage_norm=usage_norm,
+        price=price_data['price'],
+        original_price=price_data['original_price'],
+        discount_percentage=price_data['discount_percentage'],
+        rating=rating_data['rating'],
+        reviews_count=rating_data['reviews_count']
     )
 
 
@@ -164,7 +273,7 @@ async def download_csv_only():
         return False
 
 
-async def load_fashion_dataset(driver, limit: int = 10000):
+async def load_fashion_dataset(driver, limit: int = 500):
     """Load fashion products from CSV"""
     
     print(f"\n📂 Loading Fashion Dataset from {STYLES_CSV}...")
@@ -205,7 +314,7 @@ async def load_fashion_dataset(driver, limit: int = 10000):
         df = df.dropna(subset=['id', 'articleType', 'baseColour', 'gender'])
         
         # FORCE LIMIT TO 1000
-        limit = 10000
+        limit = 500
         df = df.head(limit)
         print(f"⚠️  Loading ONLY {limit} products (User requested limit)")
         
@@ -250,6 +359,8 @@ async def create_indexes(driver):
         "CREATE INDEX fashion_article_type IF NOT EXISTS FOR (p:FashionProduct) ON (p.articleType)",
         "CREATE INDEX fashion_color IF NOT EXISTS FOR (p:FashionProduct) ON (p.baseColour)",
         "CREATE INDEX fashion_gender IF NOT EXISTS FOR (p:FashionProduct) ON (p.gender)",
+        "CREATE INDEX fashion_price IF NOT EXISTS FOR (p:FashionProduct) ON (p.price)",
+        "CREATE INDEX fashion_rating IF NOT EXISTS FOR (p:FashionProduct) ON (p.rating)",
         "CREATE TEXT INDEX fashion_product_name IF NOT EXISTS FOR (p:FashionProduct) ON (p.productDisplayName)"
     ]
     
@@ -286,7 +397,7 @@ async def main():
         await create_indexes(driver)
         
         # Load dataset (CSV only, no images)
-        total_loaded = await load_fashion_dataset(driver, limit=10000)
+        total_loaded = await load_fashion_dataset(driver, limit=500)
         
         print("=" * 60)
         print(f"🎉 Successfully loaded {total_loaded} fashion products!")

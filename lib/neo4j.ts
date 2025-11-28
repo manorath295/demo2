@@ -89,7 +89,7 @@ export interface Neo4jProduct {
 }
 
 // Helper to safely extract number from Neo4j Integer or float
-function toNumber(value: unknown): number {
+export function toNumber(value: unknown): number {
   if (value === null || value === undefined) return 0
   if (typeof value === "object" && "toNumber" in value) {
     return (value as { toNumber: () => number }).toNumber()
@@ -154,6 +154,7 @@ export async function searchProductsNeo4j(
     fabric?: string
     occasion?: string
     productType?: string
+    minRating?: number
     // Laptop filters
     processorBrand?: string
     minRam?: number
@@ -162,6 +163,7 @@ export async function searchProductsNeo4j(
   },
   userId?: string // NEW: For ML personalization
 ): Promise<Neo4jProduct[]> {
+  console.log("mujhe call aa gyi finally")
   const session = getSession()
 
   try {
@@ -188,22 +190,41 @@ export async function searchProductsNeo4j(
           console.error('[Neo4j] Vector search failed (embeddings might not exist):', e)
         }
 
-        console.log(`[Neo4j] BM25 found: ${bm25Results.length}, Vector found: ${vectorResults.length}`)
+        console.log(`[Neo4j] BM25 found: ${bm25Results.length}, Vector found: ${vectorResults.length}`);
+
+        // Log top 3 from each method
+        if (bm25Results.length > 0) {
+          console.log('[Neo4j] 📊 BM25 Top 3:');
+          bm25Results.slice(0, 3).forEach((p, i) => {
+            console.log(`  ${i + 1}. ${p.name || p.productDisplayName} (${p.product_type || p.articleType})`);
+          });
+        }
+
+        if (vectorResults.length > 0) {
+          console.log('[Neo4j] 🎯 Vector Top 3:');
+          vectorResults.slice(0, 3).forEach((p, i) => {
+            console.log(`  ${i + 1}. ${p.name || p.productDisplayName} (${p.product_type || p.articleType})`);
+          });
+        }
 
         // 3. Merge using Reciprocal Rank Fusion (if both have results)
-        let mergedResults: Neo4jProduct[] = []
+        let mergedResults: Neo4jProduct[] = [];
         if (bm25Results.length > 0 && vectorResults.length > 0) {
           mergedResults = reciprocalRankFusion(
             bm25Results.map((p, i) => ({ product: p, rank: i + 1 })),
             vectorResults.map((p, i) => ({ product: p, score: 1 - (i / vectorResults.length) }))
-          )
-          console.log(`[Neo4j] RRF merged: ${mergedResults.length} unique products`)
+          );
+          console.log(`[Neo4j] 🔀 RRF merged: ${mergedResults.length} unique products`);
+          console.log('[Neo4j] 🏆 RRF Top 3:');
+          mergedResults.slice(0, 3).forEach((p, i) => {
+            console.log(`  ${i + 1}. ${p.name || p.productDisplayName} (${p.product_type || p.articleType})`);
+          });
         } else if (bm25Results.length > 0) {
-          console.log('[Neo4j] Using BM25 results only (Vector search failed)')
-          mergedResults = bm25Results
+          console.log('[Neo4j] Using BM25 results only (Vector search failed)');
+          mergedResults = bm25Results;
         } else if (vectorResults.length > 0) {
-          console.log('[Neo4j] Using Vector results only (BM25 search failed)')
-          mergedResults = vectorResults
+          console.log('[Neo4j] Using Vector results only (BM25 search failed)');
+          mergedResults = vectorResults;
         }
 
         // FALLBACK: If no results, try relaxed vector search WITHOUT filters
@@ -373,11 +394,13 @@ async function searchBM25(
 
   const products = result.records.map(r => mapNodeToProduct(r.get('p').properties))
 
-  // Log top 3 BM25 matches
+  // Log top 3 BM25 matches with details
   if (products.length > 0) {
     console.log('[BM25] Top 3 matches:')
-    products.slice(0, 3).forEach((p, i) => console.log(`   ${i + 1}. ${p.name}`))
+    products.slice(0, 3).forEach((p, i) => console.log(`   ${i + 1}. ${p.name} - ₹${p.price} (${p.product_type})`))
   }
+
+  console.log(`[BM25] Returning ${products.length} products after filtering`)
 
   return products
 }
@@ -487,8 +510,10 @@ function buildFilterClauses(filters: any, params: Record<string, unknown>): stri
   }
 
   if (filters?.productType) {
-    clauses += ` AND toLower(toString(p.articleType)) CONTAINS toLower($productType)`
+    // Use exact match (case-insensitive) instead of CONTAINS to avoid partial matches
+    clauses += ` AND toLower(toString(p.articleType)) = toLower($productType)`
     params.productType = filters.productType
+    console.log(`[Filter] productType: ${filters.productType}`)
   }
 
   if (filters?.brand) {
@@ -499,46 +524,61 @@ function buildFilterClauses(filters: any, params: Record<string, unknown>): stri
   if (filters?.minPrice) {
     clauses += ` AND p.price >= $minPrice`
     params.minPrice = filters.minPrice
+    console.log(`[Filter] minPrice: ${filters.minPrice}`)
   }
 
   if (filters?.maxPrice) {
     clauses += ` AND p.price <= $maxPrice`
     params.maxPrice = filters.maxPrice
+    console.log(`[Filter] maxPrice: ${filters.maxPrice}`)
   }
 
   if (filters?.gender) {
     clauses += ` AND toLower(toString(p.gender)) = toLower($gender)`
     params.gender = filters.gender
+    console.log(`[Filter] gender: ${filters.gender}`)
   }
 
   if (filters?.color) {
     clauses += ` AND toLower(toString(p.baseColour)) CONTAINS toLower($color)`
     params.color = filters.color
+    console.log(`[Filter] color: ${filters.color}`)
   }
 
   if (filters?.fabric) {
     clauses += ` AND toLower(toString(p.fabric)) CONTAINS toLower($fabric)`
     params.fabric = filters.fabric
+    console.log(`[Filter] fabric: ${filters.fabric}`)
   }
 
   if (filters?.occasion) {
     clauses += ` AND (p.usage IS NULL OR toLower(toString(p.usage)) CONTAINS toLower($occasion))`
     params.occasion = filters.occasion
+    console.log(`[Filter] occasion: ${filters.occasion}`)
   }
 
   if (filters?.processorBrand) {
     clauses += ` AND toLower(toString(p.processor_brand)) CONTAINS toLower($processorBrand)`
     params.processorBrand = filters.processorBrand
+    console.log(`[Filter] processorBrand: ${filters.processorBrand}`)
   }
 
   if (filters?.minRam) {
     clauses += ` AND p.ram_gb >= $minRam`
     params.minRam = filters.minRam
+    console.log(`[Filter] minRam: ${filters.minRam}`)
   }
 
   if (filters?.minStorage) {
     clauses += ` AND p.storage_gb >= $minStorage`
     params.minStorage = filters.minStorage
+    console.log(`[Filter] minStorage: ${filters.minStorage}`)
+  }
+
+  if (filters?.minRating) {
+    clauses += ` AND p.rating >= $minRating`
+    params.minRating = filters.minRating
+    console.log(`[Filter] minRating: ${filters.minRating}`)
   }
 
   return clauses

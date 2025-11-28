@@ -4,7 +4,7 @@ import type React from "react"
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 
-import { Bot, Globe, Smartphone, Monitor, MessageCircle, Mic, ShoppingCart, Menu, Sparkles, User, LogOut } from "lucide-react"
+import { Bot, Globe, Smartphone, Monitor, MessageCircle, Mic, ShoppingCart, Menu, Sparkles, User, LogOut, Backpack } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -95,6 +95,15 @@ export function Header({ currentChannel, onChannelChange, customer, cartItemCoun
         >
           <Sparkles className="h-4 w-4" />
           <span className="hidden sm:inline">For You</span>
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white border-none hover:from-indigo-600 hover:to-purple-600"
+          onClick={() => router.push('/trip-planner')}
+        >
+          <Backpack className="h-4 w-4" />
+          <span className="hidden sm:inline">Plan a Trip</span>
         </Button>
         <Button variant="outline" size="icon" className="relative bg-transparent" onClick={onToggleSidebar}>
           <ShoppingCart className="h-4 w-4" />

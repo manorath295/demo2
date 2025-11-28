@@ -26,10 +26,34 @@ model = SentenceTransformer('all-mpnet-base-v2')
 print("✅ Model loaded (768 dimensions)")
 
 
+def get_price_category(price: float) -> str:
+    """Categorize price for embedding context"""
+    if price < 500:
+        return "budget affordable"
+    elif price < 1500:
+        return "mid-range"
+    elif price < 3000:
+        return "premium"
+    else:
+        return "luxury high-end"
+
+
+def get_rating_category(rating: float) -> str:
+    """Categorize rating for embedding context"""
+    if rating >= 4.5:
+        return "highly rated excellent"
+    elif rating >= 4.0:
+        return "good quality"
+    elif rating >= 3.5:
+        return "average"
+    else:
+        return "low rated"
+
+
 async def get_all_products(node_type: str = "Product"):
     """Fetch all products from Neo4j"""
     
-    query = f"MATCH (p:{node_type}) RETURN p LIMIT 10000"
+    query = f"MATCH (p:{node_type}) RETURN p LIMIT 500"
     
     products = []
     async with driver.session() as session:
@@ -78,6 +102,19 @@ async def generate_embeddings_for_node_type(node_type: str, identifier_key: str,
                 value = product.get(field, '')
                 if value:
                     text_parts.append(str(value))
+            
+            # Add price and rating context for FashionProduct
+            if node_type == "FashionProduct":
+                price = product.get('price')
+                rating = product.get('rating')
+                
+                if price:
+                    price_cat = get_price_category(float(price))
+                    text_parts.append(price_cat)
+                
+                if rating:
+                    rating_cat = get_rating_category(float(rating))
+                    text_parts.append(rating_cat)
             
             text = ' '.join(text_parts).strip()
             
