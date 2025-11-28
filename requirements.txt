@@ -1,0 +1,30 @@
+# Python Dependencies for Fashion Product Search
+
+# Neo4j Database
+neo4j==5.25.0
+
+# Machine Learning & Embeddings
+sentence-transformers==3.3.1
+torch==2.5.1
+transformers==4.47.1
+
+# Data Processing
+pandas==2.2.3
+numpy==2.2.1
+
+# Kaggle Dataset Download
+kagglehub==0.3.8
+
+# Environment Variables
+python-dotenv==1.0.1
+
+# Progress Bars
+tqdm==4.67.1
+
+# Async Support
+asyncio==3.4.3
+
+# Optional: FastAPI (if you want Python backend API)
+fastapi==0.115.6
+uvicorn==0.34.0
+pydantic==2.10.4

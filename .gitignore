@@ -1,0 +1,88 @@
+# Dependencies
+node_modules/
+/.pnp
+.pnp.js
+
+# Testing
+/coverage
+
+# Next.js
+/.next/
+/out/
+
+# Production
+/build
+
+# Misc
+.DS_Store
+*.pem
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local env files
+.env
+.env*.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Vercel
+.vercel
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Database files
+*.db
+*.db-shm
+*.db-wal
+user_data.db
+user_data.db-shm
+user_data.db-wal
+
+# Python virtual environment
+venv/
+env/
+*.pyc
+__pycache__/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Logs
+logs/
+*.log
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Dataset (if large)
+database/fashion-dataset/*.csv
+database/fashion-dataset/*.json
+database/fashion-dataset/images/
+database/fashion-dataset/styles/
+database/fashion-dataset/**/*.jpg
+database/fashion-dataset/**/*.png
+database/fashion-dataset/**/*.jpeg
+public
+# Neo4j local data (if running locally)
+neo4j/data/
+neo4j/logs/
+
+# Backup files
+*.bak
+*.backup
