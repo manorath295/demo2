@@ -351,27 +351,45 @@ async function searchBM25(
   filters: any,
   limit: number
 ): Promise<Neo4jProduct[]> {
-  let cypher = `
-    MATCH (p)
-   WHERE (p:Product OR p:FashionProduct OR p:LaptopProduct)
-    AND (
-      toLower(toString(p.name)) CONTAINS toLower($query) OR 
-      toLower(toString(p.productDisplayName)) CONTAINS toLower($query) OR
-      toLower(toString(p.description)) CONTAINS toLower($query) OR 
-      toLower(toString(p.product_type)) CONTAINS toLower($query) OR
-      toLower(toString(p.articleType)) CONTAINS toLower($query) OR
-      toLower(toString(p.brand)) CONTAINS toLower($query) OR
-      toLower(toString(p.color)) CONTAINS toLower($query) OR
-      toLower(toString(p.baseColour)) CONTAINS toLower($query) OR
-      toLower(toString(p.fabric)) CONTAINS toLower($query) OR
-      toLower(toString(p.category)) CONTAINS toLower($query) OR
-      toLower(toString(p.masterCategory)) CONTAINS toLower($query) OR
-      toLower(toString(p.subCategory)) CONTAINS toLower($query) OR
-      toLower(toString(p.processor_brand)) CONTAINS toLower($query) OR
-      toLower(toString(p.processor_model)) CONTAINS toLower($query) OR
-      toLower(toString(p.laptop_type)) CONTAINS toLower($query)
-    )
-  `
+  // Determine if this is a laptop or fashion search
+  const isLaptopSearch = filters?.category === 'laptop'
+  
+  let cypher = ''
+  
+  if (isLaptopSearch) {
+    // 🖥️ LAPTOP-SPECIFIC BM25 QUERY - Only search laptop-relevant fields
+    cypher = `
+      MATCH (p:LaptopProduct)
+     WHERE (
+        toLower(toString(p.name)) CONTAINS toLower($query) OR 
+        toLower(toString(p.description)) CONTAINS toLower($query) OR 
+        toLower(toString(p.brand)) CONTAINS toLower($query) OR
+        toLower(toString(p.processor_brand)) CONTAINS toLower($query) OR
+        toLower(toString(p.processor_model)) CONTAINS toLower($query) OR
+        toLower(toString(p.laptop_type)) CONTAINS toLower($query) OR
+        toLower(toString(p.os)) CONTAINS toLower($query)
+      )
+    `
+  } else {
+    // 👕 FASHION-SPECIFIC BM25 QUERY - Only search fashion-relevant fields
+    cypher = `
+      MATCH (p)
+     WHERE (p:Product OR p:FashionProduct)
+      AND (
+        toLower(toString(p.name)) CONTAINS toLower($query) OR 
+        toLower(toString(p.productDisplayName)) CONTAINS toLower($query) OR
+        toLower(toString(p.description)) CONTAINS toLower($query) OR 
+        toLower(toString(p.product_type)) CONTAINS toLower($query) OR
+        toLower(toString(p.articleType)) CONTAINS toLower($query) OR
+        toLower(toString(p.brand)) CONTAINS toLower($query) OR
+        toLower(toString(p.color)) CONTAINS toLower($query) OR
+        toLower(toString(p.baseColour)) CONTAINS toLower($query) OR
+        toLower(toString(p.fabric)) CONTAINS toLower($query) OR
+        toLower(toString(p.masterCategory)) CONTAINS toLower($query) OR
+        toLower(toString(p.subCategory)) CONTAINS toLower($query)
+      )
+    `
+  }
 
   const params: Record<string, unknown> = { query }
 
@@ -589,7 +607,11 @@ function buildFilterClauses(filters: any, params: Record<string, unknown>): stri
     params.minRating = filters.minRating
     console.log(`[Filter] minRating: ${filters.minRating}`)
   }
-
+   if (filters?.laptopUseCase) {
+    const useCaseField = `good_for_${filters.laptopUseCase}`
+    clauses += ` AND p.${useCaseField} = true`
+    console.log(`[Filter] laptopUseCase: ${filters.laptopUseCase} → ${useCaseField} = true`)
+  }
   return clauses
 }
 

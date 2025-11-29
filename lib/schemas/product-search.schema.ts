@@ -39,16 +39,25 @@ export const ColorEnum = z.enum([
  * Category Enum - Force LLM to choose between laptop or fashion
  */
 export const CategoryEnum = z.enum(['laptop', 'fashion']).describe('CRITICAL: "laptop" if query mentions laptop, "fashion" for clothing');
+export const LaptopBrandEnum = z.enum([
+    'Samsung', 'Lenovo', 'ASUS', 'Apple', 'Acer', 'DELL', 'MSI', 'HP', 
+    'MOTOROLA', 'CHUWI', 'ZEBRONICS', 'WINGS', 'Infinix', 'realme', 
+    'AVITA', 'Ultimus', 'Primebook', 'Vaio', 'Xiaomi', 'LG'
+]).describe('Laptop brand - extract if user mentions specific brand');
+export const ProcessorBrandEnum = z.enum(['Intel', 'AMD', 'Qualcomm', 'Apple']).describe('Processor brand');
+export const LaptopUseCaseEnum = z.enum([
+    'students', 'gaming', 'programming', 'video_editing', 'business'
+]).describe('CRITICAL: Extract from "for students" → "students", "gaming laptop" → "gaming", etc.');
 /**
  * Single Product Search Schema
  * CRITICAL: productType is REQUIRED
  */
 
 export const ProductSearchSchema = z.object({
-    query: z.string().optional().describe('General search query (use for laptops or when productType is unclear)'),
+    query: z.string().optional().describe('Keywords for name/description ONLY (e.g., "thin light", "2-in-1"). DO NOT put use case here!'),
     productType: ProductTypeEnum.optional().describe('Product type for fashion items (e.g., "Jeans", "Dresses"). NOT required for laptops.'),
     category: CategoryEnum.optional().describe('CRITICAL: "laptop" if query mentions laptop, "fashion" for clothing/accessories'),
-    brand: z.string().optional().describe('Brand name'),
+    brand: z.union([z.string(), LaptopBrandEnum]).optional().describe('Brand name - use LaptopBrandEnum for laptops if mentioned'),
     maxPrice: z.number().optional().describe('Maximum price in INR (e.g., "under 1000" → 1000)'),
     minPrice: z.number().optional().describe('Minimum price in INR'),
     gender: GenderEnum.optional().describe('Gender filter. DO NOT hallucinate if not mentioned!'),
@@ -56,9 +65,10 @@ export const ProductSearchSchema = z.object({
     fabric: z.string().optional().describe('Fabric type (rarely available)'),
     occasion: OccasionEnum.optional().describe('Usage/Occasion. DO NOT hallucinate if not mentioned!'),
     minRating: z.number().optional().describe('Minimum rating (e.g., "rating above 3.8" → 3.8)'),
-    processorBrand: z.string().optional().describe('For laptops: Intel, AMD, Qualcomm'),
-    minRam: z.number().optional().describe('For laptops: Minimum RAM in GB'),
-    minStorage: z.number().optional().describe('For laptops: Minimum storage in GB'),
+    processorBrand: ProcessorBrandEnum.optional().describe('For laptops: Processor brand (Intel, AMD, Qualcomm, Apple)'),
+    minRam: z.number().optional().describe('For laptops: Minimum RAM in GB (e.g., "8GB RAM" → 8)'),
+    minStorage: z.number().optional().describe('For laptops: Minimum storage in GB (e.g., "512GB SSD" → 512)'),
+    laptopUseCase: LaptopUseCaseEnum.optional().describe('CRITICAL: Extract use case - "for students" → "students", "gaming laptop" → "gaming"'),
 });
 
 /**

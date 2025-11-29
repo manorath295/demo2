@@ -89,7 +89,7 @@ IMPORTANT: If you cannot determine a specific productType, ASK the user for clar
             // This enables BM25 + Vector hybrid search instead of filter-only
             const searchQuery = query || productType || '';
 
-            console.log(`[LangChain Tool] Search query: "${searchQuery}"`);
+            console.log(`[LangChain Tool]Search query: "${searchQuery}"`);
 
             // Call Neo4j hybrid search
             const results = await searchProductsNeo4j(searchQuery, {
@@ -109,7 +109,7 @@ IMPORTANT: If you cannot determine a specific productType, ASK the user for clar
                 limit: 8
             }, userId);
 
-            console.log(`[LangChain Tool] Found ${results.length} products`);
+            console.log(`[LangChain Tool]Found ${results.length} products`);
 
             // Log first result for debugging
             if (results.length > 0) {
@@ -152,7 +152,7 @@ IMPORTANT: If you cannot determine a specific productType, ASK the user for clar
                     minRam,
                     minStorage,
                 },
-                message: `Found ${results.length} ${isLaptopSearch ? 'laptops' : productType + ' products'}${maxPrice ? ` under ₹${maxPrice}` : ''}${color ? ` in ${color} color` : ''}${minRating ? ` with rating ${minRating}+` : ''}`
+                message: `Found ${results.length} ${isLaptopSearch ? 'laptops' : productType + ' products'}${maxPrice ? ` under ₹${maxPrice}` : ''}${color ? ` in ${color} color` : ''}${minRating ? ` with rating ${minRating}+` : ''} `
             });
         } catch (error) {
             console.error('[LangChain Tool] Error in search_products:', error);

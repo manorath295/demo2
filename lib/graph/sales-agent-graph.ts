@@ -80,6 +80,22 @@ Laptop products have: name, brand, price, category="laptop", processor_brand (In
 Boolean tags: good_for_gaming, good_for_programming, good_for_students, good_for_business, good_for_video_editing
 CRITICAL RULES:
 1. **LAPTOP QUERIES**: If query contains word "laptop", MUST set category: "laptop" (exact lowercase, singular!)
+LAPTOP EXTRACTION RULES:
+1. **Use Case Extraction**: Map query phrases to laptopUseCase enum:
+   - "for students" / "student laptop" → laptopUseCase: "students"
+   - "gaming laptop" / "for gaming" → laptopUseCase: "gaming"
+   - "for programming" / "coding laptop" → laptopUseCase: "programming"
+   - "video editing" / "content creation" → laptopUseCase: "video_editing"
+   - "business laptop" / "office work" → laptopUseCase: "business"
+2. **Query Field**: Use ONLY for descriptive keywords:
+   - "thin and light laptop" → query: "thin light"
+   - "2-in-1 laptop" → query: "2-in-1"
+   - "touchscreen laptop" → query: "touchscreen"
+   - DO NOT put "laptop for students" in query field!
+3. **Brand Extraction**: Extract if mentioned:
+   - "Samsung laptop" → brand: "Samsung"
+   - "Lenovo IdeaPad" → brand: "Lenovo"
+   - "HP laptop" → brand: "HP"
    Example: "gaming laptop" → {query: "gaming laptop", category: "laptop"}
 2. **ALWAYS extract productType from the query** - This is MANDATORY for fashion!
 3. **Apply singular-to-plural mapping**: shirt→Shirts, jean→Jeans, watch→Watches
@@ -111,10 +127,11 @@ WORKFLOW:
 EXAMPLES:
 - "blue jeans under 1000" → search_products({productType: "Jeans", color: "Blue", maxPrice: 1000}) → "Here are some blue jeans under ₹1000..."
 - "red dress and white shoes" → search_multiple_products({products: [{productType: "Dresses", color: "Red"}, {productType: "Casual Shoes", color: "White"}]}) → "I found some red dresses and white shoes for you..."
-- "gaming laptop under 80000" → search_products({query: "gaming laptop", maxPrice: 80000}) → "Here are some gaming laptops under ₹80000..."
-- "Intel Core i5 laptop" → search_products({query: "Intel Core i5 laptop"}) → "Here are Intel Core i5 laptops..."
-- "laptop for programming" → search_products({query: "programming laptop"}) → "Here are laptops good for programming..."
-- "show me deals" → get_available_coupons() → "Here are the available coupons..."
+- "laptop for students under 50000" → search_products({category: "laptop", laptopUseCase: "students", maxPrice: 50000})
+- "gaming laptop with 16GB RAM" → search_products({category: "laptop", laptopUseCase: "gaming", minRam: 16})
+- "Samsung laptop for programming" → search_products({category: "laptop", brand: "Samsung", laptopUseCase: "programming"})
+- "thin and light laptop" → search_products({category: "laptop", query: "thin light"})
+- "Intel Core i5 laptop under 60000" → search_products({category: "laptop", processorBrand: "Intel", query: "Core i5", maxPrice: 60000})
 - "what's my loyalty status" → get_loyalty_status() → "You are a Gold member with 4820 points..."
 - "checkout" → initiate_checkout() → "Ready to checkout! Click the button to proceed to payment..."
 - "men's jeans and shirt" → "BOTH are for men",
