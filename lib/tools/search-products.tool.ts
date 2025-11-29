@@ -5,7 +5,7 @@ import { searchProductsNeo4j } from '../neo4j';
 /**
  * Product Search Tool
  * Searches for products using hybrid search (BM25 + Vector + RRF)
- * with strict Zod validation to force productType extraction
+ * Supports both fashion and laptop products
  */
 export const searchProductsTool = new DynamicStructuredTool({
     name: 'search_products',
@@ -44,17 +44,45 @@ IMPORTANT: If you cannot determine a specific productType, ASK the user for clar
     schema: ProductSearchSchema,
 
     func: async (input, runManager) => {
-        const { query, productType, category, brand, maxPrice, minPrice, gender, color, fabric, occasion, minRating, processorBrand, minRam, minStorage } = input;
+        const { query, productType, category, brand, maxPrice, minPrice, gender, color, fabric, occasion, minRating, processorBrand, minRam, minStorage, _userId, _channel } = input as any;
+        const userId = _userId;
 
-        console.log('[LangChain Tool] search_products called:', {
-            productType,
-            color,
-            maxPrice,
-            minPrice,
-            gender,
-            occasion,
-            minRating
-        });
+        // Determine if this is a laptop or fashion search
+        const isLaptopSearch = category === 'laptop' || query?.toLowerCase().includes('laptop');
+
+        if (isLaptopSearch) {
+            // 💻 LAPTOP-SPECIFIC LOGGING
+            console.log('🖥️  [LAPTOP SEARCH] search_products called:', {
+                query,
+                category,
+                brand,
+                // Laptop-specific fields
+                processorBrand,
+                minRam,
+                minStorage,
+                // Common fields
+                maxPrice,
+                minPrice,
+                minRating,
+            });
+        } else {
+            // 👕 FASHION-SPECIFIC LOGGING
+            console.log('👕 [FASHION SEARCH] search_products called:', {
+                query,
+                productType,
+                category,
+                brand,
+                // Fashion-specific fields
+                color,
+                gender,
+                occasion,
+                fabric,
+                // Common fields
+                maxPrice,
+                minPrice,
+                minRating,
+            });
+        }
 
         try {
             // Use productType as query if no explicit query provided
@@ -79,23 +107,52 @@ IMPORTANT: If you cannot determine a specific productType, ASK the user for clar
                 minRam,
                 minStorage,
                 limit: 8
-            });
+            }, userId);
 
             console.log(`[LangChain Tool] Found ${results.length} products`);
+
+            // Log first result for debugging
+            if (results.length > 0) {
+                const first = results[0];
+                if (isLaptopSearch) {
+                    console.log('🖥️  [LAPTOP] First result:', {
+                        name: first.name,
+                        brand: first.brand,
+                        price: first.price,
+                        processor: first.processor_brand,
+                        ram: first.ram_gb,
+                        storage: first.storage_gb,
+                        category: first.category,
+                    });
+                } else {
+                    console.log('👕 [FASHION] First result:', {
+                        name: first.name || first.productDisplayName,
+                        brand: first.brand,
+                        price: first.price,
+                        productType: first.product_type || first.articleType,
+                        color: first.color || first.baseColour,
+                        category: first.category,
+                    });
+                }
+            }
 
             return JSON.stringify({
                 products: results,
                 count: results.length,
                 filters: {
                     productType,
+                    category,
                     color,
                     maxPrice,
                     minPrice,
                     gender,
                     occasion,
-                    minRating
+                    minRating,
+                    processorBrand,
+                    minRam,
+                    minStorage,
                 },
-                message: `Found ${results.length} ${productType} products${maxPrice ? ` under ₹${maxPrice}` : ''}${color ? ` in ${color} color` : ''}${minRating ? ` with rating ${minRating}+` : ''}`
+                message: `Found ${results.length} ${isLaptopSearch ? 'laptops' : productType + ' products'}${maxPrice ? ` under ₹${maxPrice}` : ''}${color ? ` in ${color} color` : ''}${minRating ? ` with rating ${minRating}+` : ''}`
             });
         } catch (error) {
             console.error('[LangChain Tool] Error in search_products:', error);

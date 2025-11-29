@@ -273,7 +273,7 @@ async def download_csv_only():
         return False
 
 
-async def load_fashion_dataset(driver, limit: int = 500):
+async def load_fashion_dataset(driver, limit: int = 20000):
     """Load fashion products from CSV"""
     
     print(f"\n📂 Loading Fashion Dataset from {STYLES_CSV}...")
@@ -314,7 +314,7 @@ async def load_fashion_dataset(driver, limit: int = 500):
         df = df.dropna(subset=['id', 'articleType', 'baseColour', 'gender'])
         
         # FORCE LIMIT TO 1000
-        limit = 500
+        limit = 20000
         df = df.head(limit)
         print(f"⚠️  Loading ONLY {limit} products (User requested limit)")
         
@@ -397,7 +397,7 @@ async def main():
         await create_indexes(driver)
         
         # Load dataset (CSV only, no images)
-        total_loaded = await load_fashion_dataset(driver, limit=500)
+        total_loaded = await load_fashion_dataset(driver, limit=20000)
         
         print("=" * 60)
         print(f"🎉 Successfully loaded {total_loaded} fashion products!")

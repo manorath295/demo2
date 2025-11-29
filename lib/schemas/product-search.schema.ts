@@ -35,18 +35,19 @@ export const ColorEnum = z.enum([
     'Charcoal', 'Bronze', 'Copper', 'Burgundy', 'Khaki', 'Lavender',
     'Magenta', 'Mustard', 'Peach', 'Teal', 'Turquoise Blue'
 ]);
-
+/**
+ * Category Enum - Force LLM to choose between laptop or fashion
+ */
+export const CategoryEnum = z.enum(['laptop', 'fashion']).describe('CRITICAL: "laptop" if query mentions laptop, "fashion" for clothing');
 /**
  * Single Product Search Schema
  * CRITICAL: productType is REQUIRED
  */
+
 export const ProductSearchSchema = z.object({
-    query: z.string().optional().describe('Natural language search query for hybrid search'),
-    productType: ProductTypeEnum.describe(
-        'REQUIRED: Product type from the enum. MUST be extracted from user query! ' +
-        'Apply singular-to-plural mapping: shirt→Shirts, jean→Jeans, watch→Watches'
-    ),
-    category: z.string().optional().describe('Category: mens_fashion, womens_fashion, kids_fashion, laptops'),
+    query: z.string().optional().describe('General search query (use for laptops or when productType is unclear)'),
+    productType: ProductTypeEnum.optional().describe('Product type for fashion items (e.g., "Jeans", "Dresses"). NOT required for laptops.'),
+    category: CategoryEnum.optional().describe('CRITICAL: "laptop" if query mentions laptop, "fashion" for clothing/accessories'),
     brand: z.string().optional().describe('Brand name'),
     maxPrice: z.number().optional().describe('Maximum price in INR (e.g., "under 1000" → 1000)'),
     minPrice: z.number().optional().describe('Minimum price in INR'),
@@ -54,28 +55,29 @@ export const ProductSearchSchema = z.object({
     color: ColorEnum.optional().describe('Color filter'),
     fabric: z.string().optional().describe('Fabric type (rarely available)'),
     occasion: OccasionEnum.optional().describe('Usage/Occasion. DO NOT hallucinate if not mentioned!'),
-    minRating: z.number().optional().describe('Minimum rating (e.g., "rating above 3.8" → 3.8, "4 star and above" → 4.0)'),
-    // Laptop filters
-    processorBrand: z.string().optional().describe('For laptops: Intel, AMD'),
+    minRating: z.number().optional().describe('Minimum rating (e.g., "rating above 3.8" → 3.8)'),
+    processorBrand: z.string().optional().describe('For laptops: Intel, AMD, Qualcomm'),
     minRam: z.number().optional().describe('For laptops: Minimum RAM in GB'),
     minStorage: z.number().optional().describe('For laptops: Minimum storage in GB'),
-}).refine(data => data.productType !== undefined, {
-    message: 'CRITICAL ERROR: productType is REQUIRED and must be extracted from the query!'
 });
 
 /**
+
+/**
  * Multi-Product Search Schema
- * For queries like "jeans and top" or "white watch black jeans red top"
+ * For queries like "jeans and top" or "black jeans over 1800 and red tshirt over 1000"
+ * Each product can have its own price range, rating, gender, and occasion filters
  */
 export const MultiProductSearchSchema = z.object({
     products: z.array(z.object({
         productType: ProductTypeEnum.describe('REQUIRED: Product type'),
-        color: ColorEnum.optional().describe('Color for THIS specific product')
-    })).min(1, 'CRITICAL: Must extract at least one product type!'),
-    gender: GenderEnum.optional().describe('Gender filter for all products'),
-    occasion: OccasionEnum.optional().describe('Occasion filter for all products'),
-    maxPrice: z.number().optional().describe('Maximum price for all products'),
-    minRating: z.number().optional().describe('Minimum rating for all products (e.g., "4 star" → 4.0)')
+        color: ColorEnum.optional().describe('Color for THIS specific product'),
+        minPrice: z.number().optional().describe('Minimum price for THIS product'),
+        maxPrice: z.number().optional().describe('Maximum price for THIS product'),
+        minRating: z.number().optional().describe('Minimum rating for THIS product (e.g., "4 star" → 4.0)'),
+        gender: GenderEnum.optional().describe('Gender for THIS product'),
+        occasion: OccasionEnum.optional().describe('Occasion for THIS product'),
+    })).min(1, 'CRITICAL: Must extract at least one product type!')
 }).refine(data => data.products && data.products.length > 0, {
     message: 'CRITICAL ERROR: products array cannot be empty! Extract product types from query.'
 });

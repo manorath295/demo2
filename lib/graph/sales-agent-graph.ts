@@ -76,16 +76,21 @@ ${userId ? `- User ID: ${userId} (Logged in)` : '- User: Guest'}
 PRODUCT DATABASE SCHEMA:
 Fashion products have: name, brand, price, product_type (Jeans, Shirt, Dress, etc.), color, fabric, pattern, fit_type, occasion (Casual, Formal, Party), gender (Male, Female)
 Boolean tags: casual, formal, party_wear, sports, ethnic, western, premium, budget_friendly
-
+Laptop products have: name, brand, price, category="laptop", processor_brand (Intel, AMD, Qualcomm), processor_model, ram_gb, storage_gb, laptop_type (Gaming, Thin and Light, 2-in-1), screen_size, has_dedicated_gpu
+Boolean tags: good_for_gaming, good_for_programming, good_for_students, good_for_business, good_for_video_editing
 CRITICAL RULES:
-1. **ALWAYS extract productType from the query** - This is MANDATORY!
-2. **Apply singular-to-plural mapping**: shirt→Shirts, jean→Jeans, watch→Watches
-3. **Extract price range** if mentioned:
+1. **LAPTOP QUERIES**: If query contains word "laptop", MUST set category: "laptop" (exact lowercase, singular!)
+   Example: "gaming laptop" → {query: "gaming laptop", category: "laptop"}
+2. **ALWAYS extract productType from the query** - This is MANDATORY for fashion!
+3. **Apply singular-to-plural mapping**: shirt→Shirts, jean→Jeans, watch→Watches
+4. **Extract price range** if mentioned:
    - "under 1000" → maxPrice: 1000
    - "between 500-1500" → minPrice: 500, maxPrice: 1500
-4. **DO NOT hallucinate** gender/occasion unless explicitly mentioned
-5. **Map occasion keywords**: partywear→Party, casual→Casual, formal→Formal
-6. **CRITICAL: After calling ANY tool, you MUST generate a FINAL TEXT RESPONSE** - DO NOT call the same tool again!
+5. **DO NOT hallucinate** gender/occasion unless explicitly mentioned
+5. **Context awareness**: If gender is mentioned once (e.g., "men's jeans and shirt"), apply to ALL products in that query
+6. **If unclear, ASK**: If gender is ambiguous for multi-product queries, ask the user for clarification
+7. **Map occasion keywords**: partywear→Party, casual→Casual, formal→Formal
+8. **CRITICAL: After calling ANY tool, you MUST generate a FINAL TEXT RESPONSE** - DO NOT call the same tool again!
 
 TOOL USAGE:
 - **search_products**: For single product type queries
@@ -106,9 +111,15 @@ WORKFLOW:
 EXAMPLES:
 - "blue jeans under 1000" → search_products({productType: "Jeans", color: "Blue", maxPrice: 1000}) → "Here are some blue jeans under ₹1000..."
 - "red dress and white shoes" → search_multiple_products({products: [{productType: "Dresses", color: "Red"}, {productType: "Casual Shoes", color: "White"}]}) → "I found some red dresses and white shoes for you..."
+- "gaming laptop under 80000" → search_products({query: "gaming laptop", maxPrice: 80000}) → "Here are some gaming laptops under ₹80000..."
+- "Intel Core i5 laptop" → search_products({query: "Intel Core i5 laptop"}) → "Here are Intel Core i5 laptops..."
+- "laptop for programming" → search_products({query: "programming laptop"}) → "Here are laptops good for programming..."
 - "show me deals" → get_available_coupons() → "Here are the available coupons..."
 - "what's my loyalty status" → get_loyalty_status() → "You are a Gold member with 4820 points..."
-- "checkout" → initiate_checkout() → "Ready to checkout! Click the button to proceed to payment..."`;
+- "checkout" → initiate_checkout() → "Ready to checkout! Click the button to proceed to payment..."
+- "men's jeans and shirt" → "BOTH are for men",
+- "jeans and women's dress" → "jeans gender unclear, dress is women's → ASK for jeans gender",
+- "men's formal shirt and casual shoes" → "BOTH are for men (context)"`;
 
 
 
@@ -121,7 +132,7 @@ async function agentNode(state: typeof AgentState.State) {
 
     // Create cache key from last user message
     const lastUserMessage = state.messages.filter(m => m.constructor.name === 'HumanMessage').pop();
-    const cacheKey = lastUserMessage ? `${state.userId || 'guest'}_${lastUserMessage.content}` : null;
+    const cacheKey = lastUserMessage ? `${state.userId || 'guest'}_${lastUserMessage.content} ` : null;
 
     // Check cache first - BUT ONLY for final responses (no tool calls)
     if (cacheKey && llmCache.has(cacheKey)) {
@@ -199,9 +210,9 @@ async function toolNode(state: typeof AgentState.State) {
             }
 
             try {
-                console.log(`[LangGraph] Executing tool: ${toolCall.name}`);
-                console.log(`[LangGraph] State userId:`, state.userId);
-                console.log(`[LangGraph] State channel:`, state.channel);
+                console.log(`[LangGraph] Executing tool: ${toolCall.name} `);
+                console.log(`[LangGraph] State userId: `, state.userId);
+                console.log(`[LangGraph] State channel: `, state.channel);
 
                 // IMPORTANT: Pass userId and channel directly in the tool args
                 // because runManager.metadata doesn't work with DynamicStructuredTool
@@ -211,18 +222,18 @@ async function toolNode(state: typeof AgentState.State) {
                     _channel: state.channel, // Internal field for channel
                 };
 
-                console.log(`[LangGraph] Tool args with userId:`, toolArgs);
+                console.log(`[LangGraph] Tool args with userId: `, toolArgs);
 
                 const result = await tool.invoke(toolArgs);
 
-                console.log(`[LangGraph] Tool result preview:`, result.substring(0, 100));
+                console.log(`[LangGraph] Tool result preview: `, result.substring(0, 100));
 
                 return new ToolMessage({
                     content: result,
                     tool_call_id: toolCall.id,
                 });
             } catch (error) {
-                console.error(`[LangGraph] Tool ${toolCall.name} error:`, error);
+                console.error(`[LangGraph] Tool ${toolCall.name} error: `, error);
                 return new ToolMessage({
                     content: JSON.stringify({ error: 'Tool execution failed' }),
                     tool_call_id: toolCall.id,

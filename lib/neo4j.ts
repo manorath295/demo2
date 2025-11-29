@@ -263,7 +263,7 @@ export async function searchProductsNeo4j(
                   try {
                     const result = await session.run(
                       `MATCH (p) 
-                       WHERE (p:Product OR p:FashionProduct) 
+                       WHERE (p:Product OR p:FashionProduct OR p:LaptopProduct)
                        AND (
                          p.url = $url OR 
                          p.productDisplayName = $name OR 
@@ -353,7 +353,7 @@ async function searchBM25(
 ): Promise<Neo4jProduct[]> {
   let cypher = `
     MATCH (p)
-    WHERE (p:Product OR p:FashionProduct)
+   WHERE (p:Product OR p:FashionProduct OR p:LaptopProduct)
     AND (
       toLower(toString(p.name)) CONTAINS toLower($query) OR 
       toLower(toString(p.productDisplayName)) CONTAINS toLower($query) OR
@@ -388,6 +388,13 @@ async function searchBM25(
 
   console.log('[BM25] Executing query:', cypher)
   console.log('[BM25] Parameters:', { ...params, limit: limit * 2 })
+  
+  // Log the final query with values substituted for debugging
+  let finalQuery = cypher
+  Object.entries(params).forEach(([key, value]) => {
+    finalQuery = finalQuery.replace(new RegExp(`\\$${key}`, 'g'), typeof value === 'string' ? `"${value}"` : String(value))
+  })
+  console.log('[BM25] 🔍 FINAL QUERY WITH VALUES:', finalQuery)
 
   const result = await session.run(cypher, params)
   console.log(`[BM25] Found ${result.records.length} results`)
@@ -478,7 +485,7 @@ async function searchFiltersOnly(
 ): Promise<Neo4jProduct[]> {
   let cypher = `
     MATCH (p)
-    WHERE (p:Product OR p:FashionProduct)
+    WHERE (p:Product OR p:FashionProduct OR p:LaptopProduct)
   `
 
   const params: Record<string, unknown> = {}
@@ -505,8 +512,10 @@ function buildFilterClauses(filters: any, params: Record<string, unknown>): stri
   let clauses = ''
 
   if (filters?.category) {
-    clauses += ` AND (toLower(toString(p.category)) CONTAINS toLower($category) OR toLower(toString(p.masterCategory)) CONTAINS toLower($category))`
+    // Use exact match for category (especially important for "laptop" vs fashion categories)
+    clauses += ` AND toLower(toString(p.category)) = toLower($category)`
     params.category = filters.category
+    console.log(`[Filter] category: ${filters.category}`)
   }
 
   if (filters?.productType) {

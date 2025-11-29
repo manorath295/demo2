@@ -53,7 +53,7 @@ def get_rating_category(rating: float) -> str:
 async def get_all_products(node_type: str = "Product"):
     """Fetch all products from Neo4j"""
     
-    query = f"MATCH (p:{node_type}) RETURN p LIMIT 500"
+    query = f"MATCH (p:{node_type}) RETURN p LIMIT 20000"
     
     products = []
     async with driver.session() as session:
