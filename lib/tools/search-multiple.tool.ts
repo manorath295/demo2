@@ -41,7 +41,7 @@ EXAMPLES:
 
             // Search for each product with its own filters
             for (const product of products) {
-                const searchQuery = product.color 
+                const searchQuery = product.color
                     ? `${product.color} ${product.productType}`
                     : product.productType;
 
@@ -63,8 +63,8 @@ EXAMPLES:
                 productCounts[product.productType] = results.length;
             }
 
-            // Limit total results to 8
-            const limitedProducts = allProducts.slice(0, 8);
+            // Limit total results to 20 (increased from 8) to allow multiple categories
+            const limitedProducts = allProducts.slice(0, 20);
 
             console.log(`[LangChain Tool] Multi-product search: Found ${limitedProducts.length} total products for ${Object.keys(productCounts).join(', ')}`);
 

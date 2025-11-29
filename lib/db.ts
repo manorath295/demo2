@@ -32,15 +32,29 @@ const initDb = () => {
     )
   `);
 
+  // Conversations table (for chat history)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS conversations (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      title TEXT DEFAULT 'New Chat',
+      created_at INTEGER DEFAULT (unixepoch()),
+      updated_at INTEGER DEFAULT (unixepoch()),
+      FOREIGN KEY(user_id) REFERENCES users(id)
+    )
+  `);
+
   // Chat History table
   db.exec(`
     CREATE TABLE IF NOT EXISTS messages (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
+      conversation_id TEXT,
       role TEXT NOT NULL CHECK(role IN ('user', 'assistant', 'system')),
       content TEXT NOT NULL,
       created_at INTEGER DEFAULT (unixepoch()),
-      FOREIGN KEY(user_id) REFERENCES users(id)
+      FOREIGN KEY(user_id) REFERENCES users(id),
+      FOREIGN KEY(conversation_id) REFERENCES conversations(id)
     )
   `);
 
@@ -65,7 +79,7 @@ const initDb = () => {
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
       product_id TEXT NOT NULL,
-      interaction_type TEXT CHECK(interaction_type IN ('click', 'view', 'add_to_cart', 'purchase')),
+      interaction_type TEXT CHECK(interaction_type IN ('click', 'view', 'add_to_cart', 'purchase', 'like')),
       product_embedding TEXT,
       product_name TEXT,
       price REAL,

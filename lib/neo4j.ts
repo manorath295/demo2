@@ -252,7 +252,7 @@ export async function searchProductsNeo4j(
         if (userId && mergedResults.length > 0) {
           try {
             const { getUserEmbedding, cosineSimilarity } = await import('./ml/user-embedding');
-            const userEmbedding = getUserEmbedding(userId);
+            const { vector: userEmbedding } = getUserEmbedding(userId);
 
             if (userEmbedding) {
               console.log(`[ML] 🎯 Applying personalized re-ranking for user ${userId}`);
@@ -353,9 +353,9 @@ async function searchBM25(
 ): Promise<Neo4jProduct[]> {
   // Determine if this is a laptop or fashion search
   const isLaptopSearch = filters?.category === 'laptop'
-  
+
   let cypher = ''
-  
+
   if (isLaptopSearch) {
     // 🖥️ LAPTOP-SPECIFIC BM25 QUERY - Only search laptop-relevant fields
     cypher = `
@@ -406,7 +406,7 @@ async function searchBM25(
 
   console.log('[BM25] Executing query:', cypher)
   console.log('[BM25] Parameters:', { ...params, limit: limit * 2 })
-  
+
   // Log the final query with values substituted for debugging
   let finalQuery = cypher
   Object.entries(params).forEach(([key, value]) => {
@@ -607,7 +607,7 @@ function buildFilterClauses(filters: any, params: Record<string, unknown>): stri
     params.minRating = filters.minRating
     console.log(`[Filter] minRating: ${filters.minRating}`)
   }
-   if (filters?.laptopUseCase) {
+  if (filters?.laptopUseCase) {
     const useCaseField = `good_for_${filters.laptopUseCase}`
     clauses += ` AND p.${useCaseField} = true`
     console.log(`[Filter] laptopUseCase: ${filters.laptopUseCase} → ${useCaseField} = true`)

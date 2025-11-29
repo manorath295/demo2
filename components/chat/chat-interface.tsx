@@ -20,6 +20,7 @@ interface ChatInterfaceProps {
   customer: Customer
   onAddToCart: (item: CartItem) => void
   cartTotal?: number
+  conversationId?: string
 }
 
 interface ExtendedMessage extends Message {
@@ -39,6 +40,7 @@ export function ChatInterface({
   customer,
   onAddToCart,
   cartTotal = 0,
+  conversationId,
 }: ChatInterfaceProps) {
   const [inputValue, setInputValue] = useState("")
   const [isLoading, setIsLoading] = useState(false)
@@ -87,6 +89,7 @@ export function ChatInterface({
           queryMode,
           cartTotal,
           userId, // Pass userId for cart persistence
+          conversationId, // Pass conversationId for chat history
         }),
       })
       console.log("Response:", response)

@@ -27,6 +27,56 @@ if (!apiKey) {
     console.error('[Trip Planner] ERROR: GOOGLE_API_KEY not found in environment variables!')
 }
 
+// Product name normalization - Map singular/plural to database format
+const normalizeProductName = (name: string): string => {
+    const normalized = name.trim();
+
+    // Mapping table for common singular/plural variations
+    const productMap: Record<string, string> = {
+        // Singular → Plural
+        'Top': 'Tops',
+        'Dress': 'Dresses',
+        'Short': 'Shorts',
+        'Jean': 'Jeans',
+        'Shirt': 'Shirts',
+        'Tshirt': 'Tshirts',
+        'T-shirt': 'Tshirts',
+        'Jacket': 'Jackets',
+        'Sweater': 'Sweaters',
+        'Cap': 'Caps',
+        'Watch': 'Watches',
+        'Sunglass': 'Sunglasses',
+        'Shoe': 'Shoes',
+        'Sandal': 'Sandals',
+        'Sneaker': 'Sneakers',
+        'Sneaker': 'Sneakers',
+        // 'Nightsuit': 'Nightsuits', // Removed duplicate, handled below
+
+        // Already plural (no change)
+        'Tops': 'Tops',
+        'Dresses': 'Dresses',
+        'Shorts': 'Shorts',
+        'Jeans': 'Jeans',
+        'Shirts': 'Shirts',
+        'Tshirts': 'Tshirts',
+        'Jackets': 'Jackets',
+        'Sweaters': 'Sweaters',
+        'Caps': 'Caps',
+        'Watches': 'Watches',
+        'Sunglasses': 'Sunglasses',
+        'Casual Shoes': 'Casual Shoes',
+        'Sports Shoes': 'Sports Shoes',
+        'Formal Shoes': 'Formal Shoes',
+        'Track Pants': 'Track Pants',
+        'Nightsuits': 'Nightdress', // Mapped from Nightsuits to Nightdress
+        'Nightsuit': 'Nightdress',
+        'Night Dress': 'Nightdress',
+        'Night Dresses': 'Nightdress',
+    };
+
+    return productMap[normalized] || normalized;
+};
+
 // Initialize LangChain model
 const model = new ChatGoogleGenerativeAI({
     model: 'gemini-2.5-flash',
@@ -297,9 +347,18 @@ You MUST call the create_plan tool with the complete plan.`
         const toolCalls = response.tool_calls || []
 
         if (toolCalls.length > 0 && toolCalls[0].args) {
-            const plan = toolCalls[0].args.plan as DayPlan[]
+            let plan = toolCalls[0].args.plan as DayPlan[]
 
             if (plan && plan.length > 0) {
+                // ✅ NORMALIZE PRODUCT NAMES
+                plan = plan.map(day => ({
+                    ...day,
+                    morning: day.morning.map(normalizeProductName),
+                    evening: day.evening.map(normalizeProductName),
+                    night: day.night.map(normalizeProductName),
+                    accessories: day.accessories?.map(normalizeProductName)
+                }))
+
                 // ✅ PRINT THE PLAN TO TERMINAL
                 console.log('\n' + '='.repeat(80))
                 console.log(`📋 LLM GENERATED ${duration}-DAY PLAN FOR ${destination.toUpperCase()} (${category})`)

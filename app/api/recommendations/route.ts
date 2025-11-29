@@ -1,74 +1,118 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/neo4j';
-import { getUserEmbedding, cosineSimilarity } from '@/lib/ml/user-embedding';
+import { getUserEmbedding, cosineSimilarity, type UserEmbeddingResult } from '@/lib/ml/user-embedding';
+import { applyDiversity, type ProductWithScore } from '@/lib/ml/diversity';
+
+// Cold start threshold: users with fewer interactions get popular products
+const COLD_START_THRESHOLD = 3;
 
 export async function GET(req: NextRequest) {
     try {
-        // 1. Get userId from auth token
-        const userId = req.headers.get('x-user-id') || '68aabcfe-879c-4ece-b35d-9b8853001bb3'; // Default for testing
+        const userId = req.headers.get('x-user-id') || '68aabcfe-879c-4ece-b35d-9b8853001bb3';
 
         console.log(`[Recommendations] Fetching for user: ${userId}`);
 
-        // 2. Get user embedding from interaction history
-        const userEmbedding = getUserEmbedding(userId);
+        // Get user embedding + interaction count
+        const { vector: userEmbedding, interactionCount }: UserEmbeddingResult = getUserEmbedding(userId);
 
-        if (!userEmbedding) {
-            console.log('[Recommendations] No user embedding found, returning popular products');
-            return getPopularProducts();
-        }
-
-        console.log(`[Recommendations] User embedding found (length: ${userEmbedding.length})`);
-
-        // 3. Fetch products with embeddings from Neo4j
         const session = getSession();
 
         try {
-            const result = await session.run(`
-        MATCH (p)
-        WHERE (p:Product OR p:FashionProduct OR p:LaptopProduct)
-          AND p.embedding IS NOT NULL
-        RETURN p
-        LIMIT 200
-      `);
+            // 1. Fetch Trending Products (Global Popularity)
+            const trendingResult = await session.run(`
+                MATCH (p)
+                WHERE (p:Product OR p:FashionProduct OR p:LaptopProduct)
+                WITH p, COALESCE(p.rating, 0) * 10 + COALESCE(p.reviews_count, 0) as score
+                ORDER BY score DESC
+                LIMIT 10
+                RETURN p
+            `);
 
-            const products = result.records.map(r => {
-                const props = r.get('p').properties;
-                return {
-                    id: props.id,
-                    name: props.name || props.productDisplayName,
-                    price: typeof props.price === 'object' ? props.price.toNumber() : props.price,
-                    image_url: props.image_url,
-                    rating: typeof props.rating === 'object' ? props.rating.toNumber() : props.rating,
-                    category: props.category,
-                    brand: props.brand,
-                    url: props.url,
-                    embedding: props.embedding ? JSON.parse(props.embedding) : null,
-                };
-            });
+            // 2. Fetch "Because You Viewed" (Based on last interaction)
+            const lastViewedResult = await session.run(`
+                MATCH (u:User {id: $userId})-[:INTERACTED_WITH]->(p)
+                WHERE p.embedding IS NOT NULL
+                WITH p
+                ORDER BY rand() // Just pick one recent interaction for variety
+                LIMIT 1
+                MATCH (other)
+                WHERE (other:Product OR other:FashionProduct OR other:LaptopProduct)
+                  AND other.id <> p.id
+                  AND other.embedding IS NOT NULL
+                // Calculate similarity using vector index or manual cosine if index not available
+                // For simplicity here, we'll use a category match + rating boost as a proxy if vector search is complex in Cypher
+                // But ideally, we use vector similarity. Let's assume we fetch candidates and sort in JS for now.
+                RETURN p as source, other as candidate
+                LIMIT 50
+            `, { userId });
 
-            console.log(`[Recommendations] Fetched ${products.length} products with embeddings`);
+            // 3. Fetch "For You" (Personalized)
+            // ... (Existing logic)
 
-            // 4. Calculate cosine similarity for each product
-            const scoredProducts = products
-                .filter(p => p.embedding && p.embedding.length === userEmbedding.length)
-                .map(p => ({
-                    ...p,
-                    similarity: cosineSimilarity(userEmbedding, p.embedding),
-                }))
-                .filter(p => p.similarity > 0.5) // Only show relevant products
-                .sort((a, b) => b.similarity - a.similarity)
-                .slice(0, 20); // Top 20 recommendations
+            // Process Trending
+            const trending = trendingResult.records.map(r => mapRecordToProduct(r.get('p')));
 
-            console.log(`[Recommendations] Returning ${scoredProducts.length} personalized recommendations`);
-            console.log(`[Recommendations] Top 3 similarities:`, scoredProducts.slice(0, 3).map(p => p.similarity));
+            // Process "Because You Viewed"
+            let becauseYouViewed: any[] = [];
+            let sourceProduct: any = null;
+
+            if (lastViewedResult.records.length > 0) {
+                sourceProduct = mapRecordToProduct(lastViewedResult.records[0].get('source'));
+                const candidates = lastViewedResult.records.map(r => mapRecordToProduct(r.get('candidate')));
+
+                // Calculate similarity to source product
+                if (sourceProduct.embedding) {
+                    const sourceVec = typeof sourceProduct.embedding === 'string' ? JSON.parse(sourceProduct.embedding) : sourceProduct.embedding;
+                    becauseYouViewed = candidates
+                        .map(p => {
+                            const pVec = typeof p.embedding === 'string' ? JSON.parse(p.embedding) : p.embedding;
+                            return { ...p, score: cosineSimilarity(sourceVec, pVec) };
+                        })
+                        .sort((a, b) => b.score - a.score)
+                        .slice(0, 5);
+                } else {
+                    becauseYouViewed = candidates.slice(0, 5);
+                }
+            }
+
+            // Process "For You"
+            let forYou: any[] = [];
+            if (!userEmbedding || interactionCount < COLD_START_THRESHOLD) {
+                // Cold start: use category diversity
+                const popularResult = await getPopularProductsByCategory(session);
+                forYou = popularResult;
+            } else {
+                // Personalized
+                const result = await session.run(`
+                    MATCH (p)
+                    WHERE (p:Product OR p:FashionProduct OR p:LaptopProduct)
+                      AND p.embedding IS NOT NULL
+                    RETURN p
+                    LIMIT 200
+                `);
+
+                const products = result.records.map(r => mapRecordToProduct(r.get('p')));
+
+                const scoredProducts = products
+                    .filter(p => p.embedding && p.embedding.length === userEmbedding.length)
+                    .map(p => ({
+                        ...p,
+                        finalScore: cosineSimilarity(userEmbedding, p.embedding),
+                    }))
+                    .filter(p => p.finalScore! > 0.5)
+                    .sort((a, b) => b.finalScore! - a.finalScore!);
+
+                forYou = applyDiversity(scoredProducts, 5, 20);
+            }
 
             return NextResponse.json({
-                recommendations: scoredProducts.map(({ embedding, similarity, ...product }) => ({
-                    ...product,
-                    recommendationScore: similarity,
-                })),
-                count: scoredProducts.length,
-                personalized: true,
+                trending,
+                becauseYouViewed: {
+                    source: sourceProduct ? sourceProduct.name : null,
+                    products: becauseYouViewed
+                },
+                forYou,
+                personalized: interactionCount >= COLD_START_THRESHOLD
             });
 
         } finally {
@@ -77,48 +121,45 @@ export async function GET(req: NextRequest) {
 
     } catch (error) {
         console.error('[Recommendations] Error:', error);
-
-        // Fallback to popular products
-        return getPopularProducts();
+        return NextResponse.json({ error: 'Failed to fetch recommendations' }, { status: 500 });
     }
 }
 
-// Fallback: Return popular products when personalization fails
-async function getPopularProducts() {
-    const session = getSession();
-
-    try {
-        const result = await session.run(`
-      MATCH (p)
-      WHERE (p:Product OR p:FashionProduct OR p:LaptopProduct)
-      RETURN p
-      ORDER BY COALESCE(p.rating, 0) DESC, COALESCE(p.reviews_count, 0) DESC
-      LIMIT 20
-    `);
-
-        const products = result.records.map(r => {
-            const props = r.get('p').properties;
-            return {
-                id: props.id,
-                name: props.name || props.productDisplayName,
-                price: typeof props.price === 'object' ? props.price.toNumber() : props.price,
-                image_url: props.image_url,
-                rating: typeof props.rating === 'object' ? props.rating.toNumber() : props.rating,
-                category: props.category,
-                brand: props.brand,
-                url: props.url,
-            };
-        });
-
-        console.log(`[Recommendations] Returning ${products.length} popular products (fallback)`);
-
-        return NextResponse.json({
-            recommendations: products,
-            count: products.length,
-            personalized: false,
-        });
-
-    } finally {
-        await session.close();
+function mapRecordToProduct(node: any) {
+    const props = node.properties;
+    let embedding = null;
+    if (props.embedding) {
+        if (Array.isArray(props.embedding)) {
+            embedding = props.embedding;
+        } else if (typeof props.embedding === 'string') {
+            try {
+                embedding = JSON.parse(props.embedding);
+            } catch (e) { }
+        }
     }
+    return {
+        id: props.id,
+        name: props.name || props.productDisplayName,
+        price: typeof props.price === 'object' ? props.price.toNumber() : props.price,
+        image_url: props.image_url,
+        rating: typeof props.rating === 'object' ? props.rating.toNumber() : props.rating,
+        category: props.category,
+        brand: props.brand,
+        url: props.url,
+        embedding,
+    };
+}
+
+async function getPopularProductsByCategory(session: any) {
+    const result = await session.run(`
+        MATCH (p)
+        WHERE (p:Product OR p:FashionProduct OR p:LaptopProduct)
+        WITH p, p.category AS category
+        ORDER BY category, COALESCE(p.rating, 0) DESC
+        WITH category, collect(p)[0..5] AS topPerCategory
+        UNWIND topPerCategory AS p2
+        RETURN p2 AS p
+        LIMIT 20
+    `);
+    return result.records.map((r: any) => mapRecordToProduct(r.get('p'))).sort(() => Math.random() - 0.5);
 }

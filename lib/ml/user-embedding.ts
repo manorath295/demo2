@@ -15,8 +15,9 @@ import db from '@/lib/db';
 
 // Interaction type weights (how important each action is)
 const INTERACTION_WEIGHTS = {
-    'purchase': 3.0,      // Strongest signal
-    'add_to_cart': 2.0,   // Strong signal
+    'purchase': 5.0,      // Strongest signal
+    'like': 4.0,          // Very strong signal (explicit preference)
+    'add_to_cart': 3.0,   // Strong signal
     'click': 1.0,         // Medium signal
     'view': 0.5           // Weak signal
 } as const;
@@ -31,6 +32,15 @@ interface Interaction {
     product_embedding: string;
     created_at: number;
     interaction_type: keyof typeof INTERACTION_WEIGHTS;
+}
+
+/**
+ * User Embedding Result
+ * Includes both the embedding vector and interaction count for cold-start detection
+ */
+export interface UserEmbeddingResult {
+    vector: number[] | null;
+    interactionCount: number;
 }
 
 /**
@@ -142,23 +152,43 @@ export function computeUserEmbedding(userId: string): number[] | null {
 
 /**
  * Get user embedding (from cache or compute fresh)
+ * Returns both the embedding vector and interaction count
  */
-export function getUserEmbedding(userId: string, maxAge: number = 3600): number[] | null {
+export function getUserEmbedding(userId: string, maxAge: number = 3600): UserEmbeddingResult {
+    // Get interaction count
+    const countResult: any = db.prepare(`
+        SELECT COUNT(*) as count 
+        FROM user_interactions 
+        WHERE user_id = ? AND product_embedding IS NOT NULL
+    `).get(userId);
+
+    const interactionCount = countResult?.count || 0;
+
+    // If no interactions, return null vector
+    if (interactionCount === 0) {
+        console.log(`[ML] No interactions for ${userId}`);
+        return { vector: null, interactionCount: 0 };
+    }
+
     // Try to get from cache
     const cached: any = db.prepare(`
-    SELECT embedding, last_updated 
-    FROM user_embeddings 
-    WHERE user_id = ?
-  `).get(userId);
+        SELECT embedding, last_updated 
+        FROM user_embeddings 
+        WHERE user_id = ?
+    `).get(userId);
 
     const now = Math.floor(Date.now() / 1000);
 
     // Use cache if fresh enough
     if (cached && (now - cached.last_updated) < maxAge) {
-        console.log(`[ML] Using cached embedding for ${userId}`);
-        return JSON.parse(cached.embedding);
+        console.log(`[ML] Using cached embedding for ${userId} (${interactionCount} interactions)`);
+        return {
+            vector: JSON.parse(cached.embedding),
+            interactionCount
+        };
     }
 
     // Otherwise compute fresh
-    return computeUserEmbedding(userId);
+    const vector = computeUserEmbedding(userId);
+    return { vector, interactionCount };
 }

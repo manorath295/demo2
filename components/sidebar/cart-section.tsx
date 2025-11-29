@@ -1,7 +1,7 @@
 "use client"
 
 import Image from "next/image"
-import { ShoppingBag, Plus, Minus, Trash2, CreditCard } from "lucide-react"
+import { ShoppingBag, Plus, Minus, Trash2, CreditCard, ExternalLink } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -24,7 +24,20 @@ export function CartSection({ cart, onUpdateQuantity, onRemoveItem }: CartSectio
           <ShoppingBag className="h-5 w-5 text-primary" />
           <h2 className="font-semibold">Shopping Cart</h2>
         </div>
-        {itemCount > 0 && <Badge variant="secondary">{itemCount} items</Badge>}
+        <div className="flex items-center gap-2">
+          {itemCount > 0 && <Badge variant="secondary">{itemCount} items</Badge>}
+          {cart.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => window.location.href = '/cart'}
+            >
+              View All
+              <ExternalLink className="h-3 w-3 ml-1" />
+            </Button>
+          )}
+        </div>
       </div>
 
       {cart.length === 0 ? (
@@ -37,8 +50,9 @@ export function CartSection({ cart, onUpdateQuantity, onRemoveItem }: CartSectio
         <>
           <ScrollArea className="flex-1">
             <div className="space-y-3 p-4">
-              {cart.map((item) => (
-                <div key={item.product.id} className="flex gap-3 rounded-lg bg-secondary p-2">
+              {/* Show only first 5 items */}
+              {cart.slice(0, 5).map((item) => (
+                <div key={item.product.url} className="flex gap-3 rounded-lg bg-secondary p-2">
                   <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-md">
                     <Image
                       src={item.product.image || "/placeholder.svg"}
@@ -84,6 +98,12 @@ export function CartSection({ cart, onUpdateQuantity, onRemoveItem }: CartSectio
                   </div>
                 </div>
               ))}
+              {/* Show count if more than 5 items */}
+              {cart.length > 5 && (
+                <p className="text-center text-sm text-muted-foreground">
+                  +{cart.length - 5} more items
+                </p>
+              )}
             </div>
           </ScrollArea>
 

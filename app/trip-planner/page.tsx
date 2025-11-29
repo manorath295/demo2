@@ -105,7 +105,7 @@ export default function TripPlannerPage() {
                 setPlan(planData.plan)
                 setMessages(prev => [...prev, {
                     role: 'assistant',
-                    content: `✅ Plan created! Now fetching products from Myntra...`
+                    content: `✅ Plan created! Now fetching products from database...`
                 }])
 
                 // Extract all unique products from the plan
@@ -131,12 +131,11 @@ export default function TripPlannerPage() {
 
     const scrapeProducts = async (productList: { productType: string }[]) => {
         try {
-            const response = await fetch('/api/scrape-myntra', {
+            const response = await fetch('/api/search-products-for-trip', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     products: productList,
-                    batchSize: 3,
                     gender: conversationState.gender // Pass gender filter
                 })
             })
@@ -152,13 +151,43 @@ export default function TripPlannerPage() {
             }
 
         } catch (error) {
-            console.error('Error scraping products:', error)
+            console.error('Error fetching products:', error)
             setMessages(prev => [...prev, {
                 role: 'assistant',
-                content: '⚠️ Could not fetch products from Myntra. Showing plan without products.'
+                content: '⚠️ Could not fetch products. Showing plan without products.'
             }])
         }
     }
+
+    // Helper to distribute products uniquely across the plan
+    const hydratePlanWithProducts = (originalPlan: DayPlan[], productsMap: Record<string, ScrapedProduct[]>) => {
+        const productUsageCounters: Record<string, number> = {};
+
+        const getNextProduct = (type: string) => {
+            const available = productsMap[type] || [];
+            if (available.length === 0) return null;
+
+            const currentIndex = productUsageCounters[type] || 0;
+            const product = available[currentIndex % available.length];
+
+            // Increment counter to rotate through products
+            productUsageCounters[type] = currentIndex + 1;
+
+            return product;
+        };
+
+        return originalPlan.map(day => ({
+            ...day,
+            morningProducts: day.morning.map(type => ({ type, product: getNextProduct(type) })),
+            eveningProducts: day.evening.map(type => ({ type, product: getNextProduct(type) })),
+            nightProducts: day.night.map(type => ({ type, product: getNextProduct(type) })),
+            accessoryProducts: day.accessories?.map(type => ({ type, product: getNextProduct(type) })) || []
+        }));
+    };
+
+    const hydratedPlan = plan && Object.keys(scrapedProducts).length > 0
+        ? hydratePlanWithProducts(plan, scrapedProducts)
+        : null;
 
     return (
         <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
@@ -211,9 +240,9 @@ export default function TripPlannerPage() {
                 )}
 
                 {/* Plan Display */}
-                {plan && (
+                {hydratedPlan && (
                     <div className="mt-6 space-y-6">
-                        {plan.map((day) => (
+                        {hydratedPlan.map((day) => (
                             <Card key={day.day} className="p-6">
                                 <h2 className="text-2xl font-bold mb-4 text-indigo-600">Day {day.day}</h2>
 
@@ -221,8 +250,8 @@ export default function TripPlannerPage() {
                                 <div className="mb-4">
                                     <h3 className="text-lg font-semibold mb-2">🌅 Morning</h3>
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                        {day.morning.map((item, idx) => (
-                                            <ProductCard key={idx} productType={item} products={scrapedProducts[item] || []} />
+                                        {day.morningProducts.map((item, idx) => (
+                                            <ProductCard key={idx} productType={item.type} product={item.product} />
                                         ))}
                                     </div>
                                 </div>
@@ -231,21 +260,33 @@ export default function TripPlannerPage() {
                                 <div className="mb-4">
                                     <h3 className="text-lg font-semibold mb-2">🌆 Evening</h3>
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                        {day.evening.map((item, idx) => (
-                                            <ProductCard key={idx} productType={item} products={scrapedProducts[item] || []} />
+                                        {day.eveningProducts.map((item, idx) => (
+                                            <ProductCard key={idx} productType={item.type} product={item.product} />
                                         ))}
                                     </div>
                                 </div>
 
                                 {/* Night */}
-                                <div>
+                                <div className="mb-4">
                                     <h3 className="text-lg font-semibold mb-2">🌙 Night</h3>
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                        {day.night.map((item, idx) => (
-                                            <ProductCard key={idx} productType={item} products={scrapedProducts[item] || []} />
+                                        {day.nightProducts.map((item, idx) => (
+                                            <ProductCard key={idx} productType={item.type} product={item.product} />
                                         ))}
                                     </div>
                                 </div>
+
+                                {/* Accessories */}
+                                {day.accessoryProducts.length > 0 && (
+                                    <div>
+                                        <h3 className="text-lg font-semibold mb-2">✨ Accessories</h3>
+                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                            {day.accessoryProducts.map((item, idx) => (
+                                                <ProductCard key={idx} productType={item.type} product={item.product} />
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
                             </Card>
                         ))}
                     </div>
@@ -255,8 +296,8 @@ export default function TripPlannerPage() {
     )
 }
 
-function ProductCard({ productType, products }: { productType: string, products: ScrapedProduct[] }) {
-    if (products.length === 0) {
+function ProductCard({ productType, product }: { productType: string, product: ScrapedProduct | null }) {
+    if (!product) {
         return (
             <Card className="p-4">
                 <div className="text-center">
@@ -266,8 +307,6 @@ function ProductCard({ productType, products }: { productType: string, products:
             </Card>
         )
     }
-
-    const product = products[0] // Show first product
 
     return (
         <Card className="p-4 hover:shadow-lg transition-shadow">

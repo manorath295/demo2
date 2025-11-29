@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Image from "next/image"
-import { ShoppingCart, Star, Check, Palette, Ruler, Cpu, HardDrive, Monitor } from "lucide-react"
+import { ShoppingCart, Star, Check, Palette, Ruler, Cpu, HardDrive, Monitor, Heart } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
@@ -15,6 +15,8 @@ interface ProductCardProps {
 
 export function ProductCard({ product, onAddToCart }: ProductCardProps) {
   const [added, setAdded] = useState(false)
+  const [liked, setLiked] = useState(false)
+  const [liking, setLiking] = useState(false)
 
   const handleAddToCart = async () => {
     // Update local state immediately for UI feedback
@@ -90,6 +92,58 @@ export function ProductCard({ product, onAddToCart }: ProductCardProps) {
     }
   }
 
+  const handleLike = async (e: React.MouseEvent) => {
+    e.stopPropagation(); // Prevent triggering product click
+
+    const token = localStorage.getItem("token")
+    if (!token) {
+      console.log('[Like] User not logged in')
+      return
+    }
+
+    setLiking(true)
+    const productId = product.url || product.name
+
+    try {
+      if (liked) {
+        // Unlike
+        const response = await fetch(`/api/likes?productId=${encodeURIComponent(productId)}`, {
+          method: "DELETE",
+          headers: {
+            "Authorization": `Bearer ${token}`
+          }
+        })
+
+        if (response.ok) {
+          setLiked(false)
+          console.log('[Like] Product unliked')
+        }
+      } else {
+        // Like
+        const response = await fetch("/api/likes", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            productId,
+            productName: product.name
+          })
+        })
+
+        if (response.ok) {
+          setLiked(true)
+          console.log('[Like] Product liked')
+        }
+      }
+    } catch (error) {
+      console.error('[Like] Failed:', error)
+    } finally {
+      setLiking(false)
+    }
+  }
+
   const discount =
     typeof product.discount === "number"
       ? product.discount
@@ -115,6 +169,16 @@ export function ProductCard({ product, onAddToCart }: ProductCardProps) {
         {discount > 0 && (
           <Badge className="absolute left-2 top-2 bg-destructive text-destructive-foreground">-{discount}%</Badge>
         )}
+        {/* Heart button for liking */}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="absolute top-2 right-2 h-8 w-8 bg-background/80 backdrop-blur hover:bg-background/90"
+          onClick={handleLike}
+          disabled={liking}
+        >
+          <Heart className={`h-4 w-4 transition-colors ${liked ? 'fill-red-500 text-red-500' : 'text-muted-foreground'}`} />
+        </Button>
       </div>
       <CardContent className="p-4">
         <div className="mb-1 flex flex-wrap items-center gap-1">

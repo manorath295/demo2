@@ -5,6 +5,7 @@ import { InMemoryStore } from '@langchain/langgraph';
 import { searchProductsTool } from '../tools/search-products.tool';
 import { searchMultipleProductsTool } from '../tools/search-multiple.tool';
 import { getCartTool, addToCartTool, getCouponsTool, applyPromotionTool, getLoyaltyStatusTool, checkoutTool } from '../tools/cart-loyalty.tools';
+import { tripPlannerTool } from '../tools/trip-planner.tool';
 
 /**
  * Agent State Definition
@@ -61,6 +62,7 @@ const createLLM = () => {
         applyPromotionTool,
         getLoyaltyStatusTool,
         checkoutTool,
+        tripPlannerTool,
     ]);
 };
 
@@ -117,6 +119,7 @@ TOOL USAGE:
 - **apply_promotion**: To apply a coupon code
 - **get_loyalty_status**: When user asks about loyalty status, tier, points, or rewards
 - **initiate_checkout**: When user wants to checkout, pay, or complete purchase
+- **plan_trip_outfits**: When user wants outfit recommendations for a trip, wedding, mountain trip, beach vacation, etc.
 
 WORKFLOW:
 1. Call the appropriate tool ONCE
@@ -134,6 +137,8 @@ EXAMPLES:
 - "Intel Core i5 laptop under 60000" → search_products({category: "laptop", processorBrand: "Intel", query: "Core i5", maxPrice: 60000})
 - "what's my loyalty status" → get_loyalty_status() → "You are a Gold member with 4820 points..."
 - "checkout" → initiate_checkout() → "Ready to checkout! Click the button to proceed to payment..."
+- "plan outfits for my wedding" → plan_trip_outfits({destination: "wedding venue", duration: 3, gender: "male", event: "wedding"}) → "Here's your wedding outfit plan..."
+- "I'm going to the mountains for 5 days" → plan_trip_outfits({destination: "mountains", duration: 5, gender: "female", event: "mountain"}) → "Here's your mountain trip outfit plan..."
 - "men's jeans and shirt" → "BOTH are for men",
 - "jeans and women's dress" → "jeans gender unclear, dress is women's → ASK for jeans gender",
 - "men's formal shirt and casual shoes" → "BOTH are for men (context)"`;
@@ -165,10 +170,20 @@ async function agentNode(state: typeof AgentState.State) {
     }
 
     // Add system message if not present
-    const messages = state.messages;
+    let messages = state.messages;
     if (messages.length === 0 || messages[0].constructor.name !== 'SystemMessage') {
         const systemPrompt = getSystemPrompt(state.userId, state.channel);
-        messages.unshift(new SystemMessage({ content: systemPrompt }));
+        messages = [new SystemMessage({ content: systemPrompt }), ...messages];
+    }
+
+    // TRIM to last 25 messages to prevent hallucinations and reduce token usage
+    const MAX_MESSAGES = 25;
+    if (messages.length > MAX_MESSAGES) {
+        console.log(`[LangGraph] ✂️ Trimming messages: ${messages.length} → ${MAX_MESSAGES}`);
+        // Keep system message + last 24 messages
+        const systemMsg = messages[0];
+        const recentMessages = messages.slice(-24);
+        messages = [systemMsg, ...recentMessages];
     }
 
     console.log('[LangGraph] Agent node - calling LLM with', messages.length, 'messages');
@@ -211,6 +226,7 @@ async function toolNode(state: typeof AgentState.State) {
         apply_promotion: applyPromotionTool,
         get_loyalty_status: getLoyaltyStatusTool,
         initiate_checkout: checkoutTool,
+        plan_trip_outfits: tripPlannerTool,
     };
 
     // Execute all tool calls
