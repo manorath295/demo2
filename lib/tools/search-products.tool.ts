@@ -44,7 +44,11 @@ IMPORTANT: If you cannot determine a specific productType, ASK the user for clar
     schema: ProductSearchSchema,
 
     func: async (input, runManager) => {
-        const { query, productType, category, brand, maxPrice, minPrice, gender, color, fabric, occasion, minRating, processorBrand, minRam, minStorage, laptopUseCase, _userId, _channel } = input as any;
+        const {
+            query, productType, category, brand, maxPrice, minPrice, gender, color, fabric, occasion, minRating,
+            processorBrand, minRam, minStorage, laptopUseCase, laptopType, gpuBrand, gpuModel, touchscreen, screenSize, os, maxWeight,
+            _userId, _channel
+        } = input as any;
         const userId = _userId;
 
         // Determine if this is a laptop or fashion search
@@ -61,6 +65,13 @@ IMPORTANT: If you cannot determine a specific productType, ASK the user for clar
                 minRam,
                 minStorage,
                 laptopUseCase,
+                laptopType,
+                gpuBrand,
+                gpuModel,
+                touchscreen,
+                screenSize,
+                os,
+                maxWeight,
                 // Common fields
                 maxPrice,
                 minPrice,
@@ -107,7 +118,14 @@ IMPORTANT: If you cannot determine a specific productType, ASK the user for clar
                 processorBrand,
                 minRam,
                 minStorage,
-                laptopUseCase,      
+                laptopUseCase,
+                laptopType,
+                gpuBrand,
+                gpuModel,
+                touchscreen,
+                screenSize,
+                os,
+                maxWeight,
                 limit: 8
             }, userId);
 

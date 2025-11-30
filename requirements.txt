@@ -1,30 +1,65 @@
-# Python Dependencies for Fashion Product Search
-
-# Neo4j Database
-neo4j==5.25.0
-
-# Machine Learning & Embeddings
-sentence-transformers==3.3.1
-torch==2.5.1
-transformers==4.47.1
-
-# Data Processing
-pandas==2.2.3
-numpy==2.2.1
-
-# Kaggle Dataset Download
-kagglehub==0.3.8
-
-# Environment Variables
-python-dotenv==1.0.1
-
-# Progress Bars
-tqdm==4.67.1
-
-# Async Support
+annotated-types==0.7.0
+anyio==4.11.0
 asyncio==3.4.3
-
-# Optional: FastAPI (if you want Python backend API)
+black==25.11.0
+bleach==6.3.0
+certifi==2025.11.12
+charset-normalizer==3.4.4
+click==8.3.1
+colorama==0.4.6
 fastapi==0.115.6
-uvicorn==0.34.0
+filelock==3.20.0
+fsspec==2025.10.0
+h11==0.16.0
+huggingface-hub==0.36.0
+idna==3.11
+Jinja2==3.1.6
+joblib==1.5.2
+kaggle==1.8.2
+kagglehub==0.3.8
+kagglesdk==0.1.13
+MarkupSafe==3.0.3
+mpmath==1.3.0
+mypy==1.18.2
+mypy_extensions==1.1.0
+neo4j==5.25.0
+networkx==3.6
+numpy==2.2.1
+packaging==25.0
+pandas==2.2.3
+pathspec==0.12.1
+pillow==12.0.0
+platformdirs==4.5.0
+protobuf==6.33.1
 pydantic==2.10.4
+pydantic_core==2.27.2
+python-dateutil==2.9.0.post0
+python-dotenv==1.0.1
+python-slugify==8.0.4
+pytokens==0.3.0
+pytz==2025.2
+PyYAML==6.0.3
+regex==2025.11.3
+requests==2.32.5
+safetensors==0.7.0
+scikit-learn==1.7.2
+scipy==1.16.3
+sentence-transformers==3.3.1
+setuptools==80.9.0
+six==1.17.0
+sniffio==1.3.1
+starlette==0.41.3
+sympy==1.13.1
+text-unidecode==1.3
+threadpoolctl==3.6.0
+tokenizers==0.21.4
+torch==2.5.1
+tqdm==4.67.1
+transformers==4.47.1
+types-requests==2.32.4.20250913
+types-tqdm==4.67.0.20250809
+typing_extensions==4.15.0
+tzdata==2025.2
+urllib3==2.5.0
+uvicorn==0.34.0
+webencodings==0.5.1

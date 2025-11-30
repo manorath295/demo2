@@ -1,0 +1,430 @@
+# Laptop Integration Implementation Plan
+
+## Goal
+Integrate laptop products from [laptops.json](file:///e:/sales-ai-agent1/database/laptops.json) into Neo4j database with BM25 keyword search and vector embeddings, similar to the existing fashion product implementation.
+
+---
+
+## 1. Data Analysis
+
+### Laptop Data Structure
+Based on [E:\sales-ai-agent1\database\laptops.json](file:///e:/sales-ai-agent1/database/laptops.json):
+
+**Total Products**: ~500+ laptops
+
+**Key Fields**:
+```json
+{
+  "category": "laptop",
+  "name": "Samsung Galaxy Book4 Edge...",
+  "url": "https://flipkart.com/...",
+  "price": 64990.0,
+  "rating": 4.4,
+  "reviews_count": 128.0,
+  "image_url": "https://...",
+  "description": "...",
+  "brand": "Samsung",
+  "color": "Sapphire Blue",
+  "laptop_type": "Thin and Light Laptop",
+  "processor_brand": "Qualcomm",
+  "processor_model": "Snapdragon X",
+  "ram_gb": 16,
+  "ram_type": "LPDDR5X",
+  "gpu_brand": "Qualcomm",
+  "gpu_model": "Adreno",
+  "has_dedicated_gpu": false,
+  "storage_gb": 512.0,
+  "storage_type": "SSD",
+  "screen_size": 15.6,
+  "display_type": "HD",
+  "touchscreen": false,
+  "weight_kg": 1.55,
+  "battery_whr": 50.0,
+  "os": "Windows 11 Home",
+  "good_for_gaming": false,
+  "good_for_video_editing": false,
+  "good_for_programming": true,
+  "good_for_students": true,
+  "good_for_business": true
+}
+```
+
+### Unique Values Analysis
+- **Brands**: Dell, HP, Lenovo, ASUS, Acer, Samsung, MSI, Apple, etc.
+- **Processor Brands**: Intel, AMD, Qualcomm, Apple
+- **Laptop Types**: Thin and Light, Gaming, 2-in-1, Business, Workstation
+- **RAM**: 4GB, 8GB, 16GB, 32GB, 64GB
+- **Storage**: 256GB, 512GB, 1TB, 2TB
+- **Use Cases**: Gaming, Video Editing, Programming, Students, Business
+
+---
+
+## 2. Neo4j Schema Design
+
+### Node Label
+`LaptopProduct` (separate from `FashionProduct`)
+
+### Fields to Store in Neo4j
+
+#### Essential Fields (Always Store)
+1. **id** - Incremental ID (1, 2, 3, ...)
+2. **name** - Full product name
+3. **url** - Product URL (unique identifier)
+4. **price** - Price in INR
+5. **rating** - Product rating
+6. **reviews_count** - Number of reviews
+7. **image_url** - Product image
+8. **description** - Full description
+9. **brand** - Laptop brand
+10. **category** - Always "laptop"
+
+#### Laptop-Specific Fields (Important for Search)
+11. **processor_brand** - Intel, AMD, Qualcomm, Apple
+12. **processor_model** - Core i5, Ryzen 7, etc.
+13. **ram_gb** - RAM size in GB
+14. **ram_type** - DDR4, DDR5, LPDDR5X
+15. **storage_gb** - Storage size in GB
+16. **storage_type** - SSD, HDD
+17. **laptop_type** - Thin and Light, Gaming, etc.
+18. **screen_size** - Display size in inches
+19. **display_type** - Full HD, 4K, etc.
+20. **has_dedicated_gpu** - Boolean
+21. **gpu_brand** - NVIDIA, AMD, Intel, Qualcomm
+22. **gpu_model** - RTX 4060, Adreno, etc.
+23. **os** - Operating system
+24. **weight_kg** - Weight in kg
+
+#### Use Case Flags (For Recommendations)
+25. **good_for_gaming** - Boolean
+26. **good_for_video_editing** - Boolean
+27. **good_for_programming** - Boolean
+28. **good_for_students** - Boolean
+29. **good_for_business** - Boolean
+
+#### Optional Fields (Lower Priority)
+- **color** - Less important for laptops
+- **touchscreen** - Boolean
+- **battery_whr** - Battery capacity
+
+#### Fields to EXCLUDE
+- None - All fields are relevant for laptop search
+
+---
+
+## 3. BM25 Keyword Search Strategy
+
+### BM25 Index Fields
+Create full-text index on:
+1. **name** - Primary search field
+2. **description** - Secondary search field
+3. **brand** - Brand name matching
+4. **processor_model** - "Core i5", "Ryzen 7"
+5. **laptop_type** - "Gaming", "Thin and Light"
+
+### Cypher Index Creation
+```cypher
+CREATE FULLTEXT INDEX laptop_bm25_index FOR (p:LaptopProduct)
+ON EACH [p.name, p.description, p.brand, p.processor_model, p.laptop_type]
+```
+
+### Search Keywords
+Users will search with:
+- **Brand**: "Dell laptop", "HP laptop"
+- **Processor**: "Intel Core i5", "AMD Ryzen 7"
+- **Use case**: "gaming laptop", "programming laptop"
+- **Specs**: "16GB RAM", "512GB SSD"
+- **Type**: "thin and light", "2-in-1"
+
+---
+
+## 4. Vector Embedding Strategy
+
+### Embedding Generation Fields
+Combine these fields to create embedding text:
+
+```python
+embedding_text = f"{name} {brand} {processor_brand} {processor_model} {ram_gb}GB RAM {storage_gb}GB {storage_type} {laptop_type} {description}"
+```
+
+**Example**:
+```
+"Samsung Galaxy Book4 Edge Samsung Qualcomm Snapdragon X 16GB RAM 512GB SSD Thin and Light Laptop Samsung Galaxy Book4 Edge Series Copilot AI-PC..."
+```
+
+### Why These Fields?
+- **name**: Product identity
+- **brand**: Brand preference
+- **processor_brand + model**: Performance indicator
+- **ram_gb + storage_gb**: Specs matching
+- **laptop_type**: Category matching
+- **description**: Detailed features
+
+### Embedding Model
+Use existing: `Xenova/all-mpnet-base-v2` (same as fashion products)
+
+---
+
+## 5. Implementation Steps
+
+### Step 1: Create Python Upload Script
+**File**: `scripts/upload_laptops_to_neo4j.py`
+
+```python
+import json
+from neo4j import GraphDatabase
+from transformers import AutoTokenizer, AutoModel
+import torch
+
+# Load laptop data
+with open('database/laptops.json', 'r') as f:
+    laptops = json.load(f)
+
+# Generate embeddings
+def generate_embedding(text):
+    # Use Xenova/all-mpnet-base-v2
+    # ... embedding generation code ...
+    return embedding
+
+# Upload to Neo4j
+driver = GraphDatabase.driver("bolt://localhost:7687", auth=("neo4j", "password"))
+
+for idx, laptop in enumerate(laptops, start=1):
+    # Generate embedding
+    embedding_text = f"{laptop['name']} {laptop['brand']} {laptop['processor_brand']} {laptop['processor_model']} {laptop['ram_gb']}GB RAM {laptop['storage_gb']}GB {laptop['storage_type']} {laptop['laptop_type']} {laptop['description']}"
+    embedding = generate_embedding(embedding_text)
+    
+    # Create node
+    query = """
+    CREATE (p:LaptopProduct {
+        id: $id,
+        name: $name,
+        url: $url,
+        price: $price,
+        rating: $rating,
+        reviews_count: $reviews_count,
+        image_url: $image_url,
+        description: $description,
+        brand: $brand,
+        category: 'laptop',
+        processor_brand: $processor_brand,
+        processor_model: $processor_model,
+        ram_gb: $ram_gb,
+        ram_type: $ram_type,
+        storage_gb: $storage_gb,
+        storage_type: $storage_type,
+        laptop_type: $laptop_type,
+        screen_size: $screen_size,
+        display_type: $display_type,
+        has_dedicated_gpu: $has_dedicated_gpu,
+        gpu_brand: $gpu_brand,
+        gpu_model: $gpu_model,
+        os: $os,
+        weight_kg: $weight_kg,
+        good_for_gaming: $good_for_gaming,
+        good_for_video_editing: $good_for_video_editing,
+        good_for_programming: $good_for_programming,
+        good_for_students: $good_for_students,
+        good_for_business: $good_for_business,
+        embedding: $embedding
+    })
+    """
+    
+    with driver.session() as session:
+        session.run(query, id=idx, embedding=embedding, **laptop)
+```
+
+### Step 2: Create Embedding Generation Script
+**File**: `scripts/generate_laptop_embeddings.py`
+
+Separate script to:
+1. Load laptops from JSON
+2. Generate embeddings for each
+3. Save to `database/laptop_embeddings.json`
+
+### Step 3: Update Search Tools
+
+#### Modify [lib/tools/search-products.tool.ts](file:///e:/sales-ai-agent1/lib/tools/search-products.tool.ts)
+Add laptop-specific filters:
+- `processorBrand`: Intel, AMD, Qualcomm
+- `minRam`: Minimum RAM in GB
+- `minStorage`: Minimum storage in GB
+- `laptopType`: Gaming, Thin and Light, etc.
+- `useCase`: gaming, programming, students, etc.
+
+#### Create Laptop Search Schema
+**File**: `lib/schemas/laptop-search.schema.ts`
+
+```typescript
+export const LaptopSearchSchema = z.object({
+    query: z.string().describe('Search query'),
+    processorBrand: z.enum(['Intel', 'AMD', 'Qualcomm', 'Apple']).optional(),
+    minRam: z.number().optional(),
+    minStorage: z.number().optional(),
+    laptopType: z.string().optional(),
+    useCase: z.enum(['gaming', 'video_editing', 'programming', 'students', 'business']).optional(),
+    minPrice: z.number().optional(),
+    maxPrice: z.number().optional(),
+    brand: z.string().optional(),
+    limit: z.number().default(8),
+});
+```
+
+### Step 4: Update Neo4j Search Function
+
+**File**: [lib/neo4j.ts](file:///e:/sales-ai-agent1/lib/neo4j.ts)
+
+Add `searchLaptopsNeo4j` function:
+
+```typescript
+export async function searchLaptopsNeo4j(
+    query: string,
+    filters: {
+        processorBrand?: string;
+        minRam?: number;
+        minStorage?: number;
+        laptopType?: string;
+        useCase?: string;
+        minPrice?: number;
+        maxPrice?: number;
+        brand?: string;
+        limit?: number;
+    }
+) {
+    // BM25 search
+    // Vector search
+    // RRF combination
+    // Apply filters
+}
+```
+
+### Step 5: Update Agent System Prompt
+
+Add laptop search examples:
+```
+- "gaming laptop under 80000" → search_products({productType: "laptop", useCase: "gaming", maxPrice: 80000})
+- "Intel Core i5 laptop for programming" → search_products({productType: "laptop", processorBrand: "Intel", useCase: "programming"})
+```
+
+---
+
+## 6. Search Filter Strategy
+
+### Laptop-Specific Filters
+
+| Filter | Type | Example Values |
+|--------|------|----------------|
+| `processorBrand` | Enum | Intel, AMD, Qualcomm, Apple |
+| `minRam` | Number | 8, 16, 32 |
+| `minStorage` | Number | 256, 512, 1024 |
+| `laptopType` | String | Gaming, Thin and Light, 2-in-1 |
+| `useCase` | Enum | gaming, programming, students |
+| `hasDedicatedGPU` | Boolean | true, false |
+| `brand` | String | Dell, HP, Lenovo |
+| `minPrice` / `maxPrice` | Number | Price range |
+
+### Filter Application in Cypher
+
+```cypher
+WHERE p.processor_brand = $processorBrand
+AND p.ram_gb >= $minRam
+AND p.storage_gb >= $minStorage
+AND p.good_for_gaming = true  // if useCase = 'gaming'
+```
+
+---
+
+## 7. ID Assignment Strategy
+
+### Incremental ID Generation
+
+**Option 1: Sequential (Recommended)**
+```python
+for idx, laptop in enumerate(laptops, start=1):
+    laptop['id'] = idx
+```
+
+**Option 2: Hash-based**
+```python
+import hashlib
+laptop['id'] = int(hashlib.md5(laptop['url'].encode()).hexdigest()[:8], 16)
+```
+
+**Chosen**: Sequential (1, 2, 3, ...) for simplicity
+
+---
+
+## 8. Verification Plan
+
+### After Upload
+1. **Check node count**:
+   ```cypher
+   MATCH (p:LaptopProduct) RETURN count(p)
+   ```
+
+2. **Test BM25 search**:
+   ```cypher
+   CALL db.index.fulltext.queryNodes('laptop_bm25_index', 'gaming laptop')
+   YIELD node, score
+   RETURN node.name, score
+   LIMIT 5
+   ```
+
+3. **Test vector search**:
+   ```cypher
+   MATCH (p:LaptopProduct)
+   WITH p, gds.similarity.cosine(p.embedding, $queryEmbedding) AS similarity
+   RETURN p.name, similarity
+   ORDER BY similarity DESC
+   LIMIT 5
+   ```
+
+4. **Test filters**:
+   ```cypher
+   MATCH (p:LaptopProduct)
+   WHERE p.processor_brand = 'Intel'
+   AND p.ram_gb >= 16
+   AND p.good_for_programming = true
+   RETURN p.name, p.price
+   LIMIT 5
+   ```
+
+---
+
+## 9. Files to Create/Modify
+
+### New Files
+1. `scripts/upload_laptops_to_neo4j.py` - Upload script
+2. `scripts/generate_laptop_embeddings.py` - Embedding generation
+3. `lib/schemas/laptop-search.schema.ts` - Laptop search schema
+
+### Modified Files
+1. [lib/neo4j.ts](file:///e:/sales-ai-agent1/lib/neo4j.ts) - Add `searchLaptopsNeo4j` function
+2. [lib/tools/search-products.tool.ts](file:///e:/sales-ai-agent1/lib/tools/search-products.tool.ts) - Add laptop filters
+3. [lib/graph/sales-agent-graph.ts](file:///e:/sales-ai-agent1/lib/graph/sales-agent-graph.ts) - Update system prompt
+
+---
+
+## 10. Testing Queries
+
+```
+1. "Show me gaming laptops under 80000"
+2. "Intel Core i5 laptop for programming"
+3. "Thin and light laptop with 16GB RAM"
+4. "AMD Ryzen laptop for video editing"
+5. "Budget laptop for students under 40000"
+6. "Dell laptop with dedicated GPU"
+7. "Laptop with 1TB SSD"
+8. "2-in-1 touchscreen laptop"
+```
+
+---
+
+## Next Steps
+
+1. ✅ Analyze laptop data structure
+2. ⏳ Create Python upload script
+3. ⏳ Generate embeddings
+4. ⏳ Upload to Neo4j
+5. ⏳ Create BM25 index
+6. ⏳ Update search tools
+7. ⏳ Test search functionality

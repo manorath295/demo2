@@ -95,10 +95,20 @@ LAPTOP EXTRACTION RULES:
    - "touchscreen laptop" → query: "touchscreen"
    - DO NOT put "laptop for students" in query field!
 3. **Brand Extraction**: Extract if mentioned:
-   - "Samsung laptop" → brand: "Samsung"
-   - "Lenovo IdeaPad" → brand: "Lenovo"
    - "HP laptop" → brand: "HP"
    Example: "gaming laptop" → {query: "gaming laptop", category: "laptop"}
+4. **Laptop Type Extraction**:
+   - "thin and light laptop" → { category: "laptop", laptopType: "Thin and Light" }
+   - "2-in-1 laptop" → { category: "laptop", laptopType: "2-in-1" }
+   - "gaming laptop" → { category: "laptop", laptopType: "Gaming" }
+5. **Spec Extraction**:
+   - "touchscreen laptop" → { touchscreen: true }
+   - "16GB RAM" → { minRam: 16 }
+   - "512GB SSD" → { minStorage: 512 }
+   - "RTX 4060" → { gpuBrand: "NVIDIA", gpuModel: "RTX 4060" }
+   - "14 inch screen" → { screenSize: 14 }
+   - "Windows 11" → { os: "Windows" }
+   - "under 1.5 kg" → { maxWeight: 1.5 }
 2. **ALWAYS extract productType from the query** - This is MANDATORY for fashion!
 3. **Apply singular-to-plural mapping**: shirt→Shirts, jean→Jeans, watch→Watches
 4. **Extract price range** if mentioned:
@@ -180,9 +190,28 @@ async function agentNode(state: typeof AgentState.State) {
     const MAX_MESSAGES = 25;
     if (messages.length > MAX_MESSAGES) {
         console.log(`[LangGraph] ✂️ Trimming messages: ${messages.length} → ${MAX_MESSAGES}`);
-        // Keep system message + last 24 messages
+        // Keep system message
         const systemMsg = messages[0];
-        const recentMessages = messages.slice(-24);
+
+        // Get candidates (last N)
+        let recentMessages = messages.slice(-MAX_MESSAGES);
+
+        // SMART TRIMMING: Ensure we start with a HumanMessage
+        // This prevents starting with an orphan ToolMessage or ToolCall which breaks the API
+        const firstHumanIndex = recentMessages.findIndex(m => m instanceof HumanMessage);
+
+        if (firstHumanIndex !== -1) {
+            // Start from the first HumanMessage found in the window
+            recentMessages = recentMessages.slice(firstHumanIndex);
+            console.log(`[LangGraph] 🧠 Smart Trim: Starting from HumanMessage at index ${firstHumanIndex}`);
+        } else {
+            // Fallback: If no human message in window, just ensure we don't start with ToolMessage
+            while (recentMessages.length > 0 && recentMessages[0] instanceof ToolMessage) {
+                recentMessages.shift();
+            }
+            console.log(`[LangGraph] ⚠️ Smart Trim Fallback: Removed leading ToolMessages`);
+        }
+
         messages = [systemMsg, ...recentMessages];
     }
 

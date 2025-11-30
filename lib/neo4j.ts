@@ -86,6 +86,10 @@ export interface Neo4jProduct {
   weight_kg?: number
   os?: string
   warranty?: string
+  touchscreen?: boolean
+  productDisplayName?: string
+  articleType?: string
+  baseColour?: string
 }
 
 // Helper to safely extract number from Neo4j Integer or float
@@ -159,6 +163,14 @@ export async function searchProductsNeo4j(
     processorBrand?: string
     minRam?: number
     minStorage?: number
+    laptopUseCase?: string
+    laptopType?: string
+    gpuBrand?: string
+    gpuModel?: string
+    touchscreen?: boolean
+    screenSize?: number
+    os?: string
+    maxWeight?: number
     limit?: number
   },
   userId?: string // NEW: For ML personalization
@@ -233,7 +245,21 @@ export async function searchProductsNeo4j(
           try {
             // Pass empty filters to rely purely on embedding similarity
             // This ensures we get results even if LLM hallucinated strict filters like gender
-            const relaxedResults = await searchVector(session, query, {}, limit, 0.5);
+            const relaxedFilters: any = {};
+            if (filters?.category) {
+              relaxedFilters.category = filters.category;
+            }
+            if (filters?.laptopType) {
+              relaxedFilters.laptopType = filters.laptopType;
+            }
+            if (filters?.touchscreen !== undefined) {
+              relaxedFilters.touchscreen = filters.touchscreen;
+            }
+            if (filters?.os) {
+              relaxedFilters.os = filters.os;
+            }
+
+            const relaxedResults = await searchVector(session, query, relaxedFilters, limit, 0.5);
             if (relaxedResults.length > 0) {
               console.log(`[Neo4j] ✅ Relaxed vector search found ${relaxedResults.length} results (no filters applied)`);
               mergedResults = relaxedResults;
@@ -612,6 +638,50 @@ function buildFilterClauses(filters: any, params: Record<string, unknown>): stri
     clauses += ` AND p.${useCaseField} = true`
     console.log(`[Filter] laptopUseCase: ${filters.laptopUseCase} → ${useCaseField} = true`)
   }
+
+  if (filters?.laptopType) {
+    clauses += ` AND toLower(toString(p.laptop_type)) CONTAINS toLower($laptopType)`
+    params.laptopType = filters.laptopType
+    console.log(`[Filter] laptopType: ${filters.laptopType}`)
+  }
+
+  if (filters?.gpuBrand) {
+    clauses += ` AND toLower(toString(p.gpu_brand)) CONTAINS toLower($gpuBrand)`
+    params.gpuBrand = filters.gpuBrand
+    console.log(`[Filter] gpuBrand: ${filters.gpuBrand}`)
+  }
+
+  if (filters?.gpuModel) {
+    clauses += ` AND toLower(toString(p.gpu_model)) CONTAINS toLower($gpuModel)`
+    params.gpuModel = filters.gpuModel
+    console.log(`[Filter] gpuModel: ${filters.gpuModel}`)
+  }
+
+  if (filters?.touchscreen !== undefined) {
+    clauses += ` AND p.touchscreen = $touchscreen`
+    params.touchscreen = filters.touchscreen
+    console.log(`[Filter] touchscreen: ${filters.touchscreen}`)
+  }
+
+  if (filters?.screenSize) {
+    // Fuzzy match for screen size (e.g. 15 matches 15.6)
+    clauses += ` AND p.screen_size >= ($screenSize - 0.5) AND p.screen_size <= ($screenSize + 0.9)`
+    params.screenSize = filters.screenSize
+    console.log(`[Filter] screenSize: ${filters.screenSize}`)
+  }
+
+  if (filters?.os) {
+    clauses += ` AND toLower(toString(p.os)) CONTAINS toLower($os)`
+    params.os = filters.os
+    console.log(`[Filter] os: ${filters.os}`)
+  }
+
+  if (filters?.maxWeight) {
+    clauses += ` AND p.weight_kg <= $maxWeight`
+    params.maxWeight = filters.maxWeight
+    console.log(`[Filter] maxWeight: ${filters.maxWeight}`)
+  }
+
   return clauses
 }
 
@@ -710,6 +780,7 @@ function mapNodeToProduct(node: Record<string, unknown>): Neo4jProduct {
     weight_kg: node.weight_kg ? toNumber(node.weight_kg) : undefined,
     os: toString(node.os) || undefined,
     warranty: toString(node.warranty) || undefined,
+    touchscreen: node.touchscreen !== null ? toBoolean(node.touchscreen) : undefined,
   }
 }
 

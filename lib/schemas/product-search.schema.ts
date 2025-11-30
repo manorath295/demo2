@@ -40,8 +40,8 @@ export const ColorEnum = z.enum([
  */
 export const CategoryEnum = z.enum(['laptop', 'fashion']).describe('CRITICAL: "laptop" if query mentions laptop, "fashion" for clothing');
 export const LaptopBrandEnum = z.enum([
-    'Samsung', 'Lenovo', 'ASUS', 'Apple', 'Acer', 'DELL', 'MSI', 'HP', 
-    'MOTOROLA', 'CHUWI', 'ZEBRONICS', 'WINGS', 'Infinix', 'realme', 
+    'Samsung', 'Lenovo', 'ASUS', 'Apple', 'Acer', 'DELL', 'MSI', 'HP',
+    'MOTOROLA', 'CHUWI', 'ZEBRONICS', 'WINGS', 'Infinix', 'realme',
     'AVITA', 'Ultimus', 'Primebook', 'Vaio', 'Xiaomi', 'LG'
 ]).describe('Laptop brand - extract if user mentions specific brand');
 export const ProcessorBrandEnum = z.enum(['Intel', 'AMD', 'Qualcomm', 'Apple']).describe('Processor brand');
@@ -69,6 +69,13 @@ export const ProductSearchSchema = z.object({
     minRam: z.number().optional().describe('For laptops: Minimum RAM in GB (e.g., "8GB RAM" → 8)'),
     minStorage: z.number().optional().describe('For laptops: Minimum storage in GB (e.g., "512GB SSD" → 512)'),
     laptopUseCase: LaptopUseCaseEnum.optional().describe('CRITICAL: Extract use case - "for students" → "students", "gaming laptop" → "gaming"'),
+    laptopType: z.string().optional().describe('Specific type: "Thin and Light", "Gaming", "2-in-1"'),
+    gpuBrand: z.enum(['NVIDIA', 'AMD', 'Intel', 'Apple', 'Qualcomm']).optional().describe('GPU Brand'),
+    gpuModel: z.string().optional().describe('GPU Model (e.g., "RTX 4060", "Arc", "Adreno")'),
+    touchscreen: z.boolean().optional().describe('Touchscreen required?'),
+    screenSize: z.number().optional().describe('Screen size in inches (e.g., 14, 15.6)'),
+    os: z.enum(['Windows', 'macOS', 'Linux', 'Chrome OS', 'DOS']).optional().describe('Operating System'),
+    maxWeight: z.number().optional().describe('Maximum weight in kg'),
 });
 
 /**
