@@ -11,6 +11,7 @@ import { ProductGrid } from "./product-grid"
 import { QuickActions } from "./quick-actions"
 import { CouponGrid } from "./coupon-card"
 import { LoyaltyCard } from "./loyalty-card"
+import VoiceInput from "@/components/VoiceInput"
 import type { Channel, Customer, Message, Product, CartItem, Coupon } from "@/lib/types"
 
 interface ChatInterfaceProps {
@@ -150,6 +151,11 @@ export function ChatInterface({
   const handleQuickAction = (action: string) => {
     setInputValue(action)
   }
+
+  const handleVoiceTranscript = (transcript: string) => {
+    setInputValue((prev) => prev + " " + transcript)
+  }
+
   console.log("messages dekh le bhai", messages)
 
   return (
@@ -208,17 +214,20 @@ export function ChatInterface({
                 SQL
               </Button>
             </div>
-            <Input
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              placeholder={
-                queryMode === "ai"
-                  ? "Ask me anything about products, recommendations, or orders..."
-                  : "Enter a direct query (e.g., 'show electronics under $500')..."
-              }
-              className="flex-1 bg-secondary"
-              disabled={isLoading}
-            />
+            <div className="flex-1 flex gap-2">
+              <Input
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                placeholder={
+                  queryMode === "ai"
+                    ? "Ask me anything about products, recommendations, or orders..."
+                    : "Enter a direct query (e.g., 'show electronics under $500')..."
+                }
+                className="flex-1 bg-secondary"
+                disabled={isLoading}
+              />
+              <VoiceInput onTranscript={handleVoiceTranscript} language="en-IN" />
+            </div>
             <Button type="submit" disabled={isLoading || !inputValue.trim()}>
               {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             </Button>

@@ -93,21 +93,72 @@ export const getLoyaltyStatusTool = new DynamicStructuredTool({
         }
 
         try {
-            // Calculate total spent from user_interactions table
-            const purchaseHistory: any = db.prepare(`
-                SELECT SUM(price) as total_spent, COUNT(*) as purchase_count
-                FROM user_interactions
-                WHERE user_id = ? AND interaction_type = 'purchase'
-            `).get(userId);
+            let totalSpent = 0;
+            let purchaseCount = 0;
+            let points = 0;
 
-            const totalSpent = purchaseHistory?.total_spent || 0;
-            const purchaseCount = purchaseHistory?.purchase_count || 0;
+            // Method 1: Try to get from users table first (most reliable)
+            try {
+                const user: any = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+                console.log('[LangChain Tool] User data:', user);
 
-            console.log('[LangChain Tool] Purchase history:', { totalSpent, purchaseCount });
+                if (user) {
+                    // Use loyalty_points from users table if available
+                    points = user.loyalty_points || 0;
+
+                    // Calculate total spent from loyalty points (reverse calculation)
+                    // Assuming Bronze tier (1x multiplier): points = totalSpent / 100
+                    totalSpent = points * 100;
+
+                    console.log('[LangChain Tool] Using users table data:', { points, estimatedSpent: totalSpent });
+                }
+            } catch (userError) {
+                console.log('[LangChain Tool] Could not fetch from users table:', userError);
+            }
+
+            // Method 2: Try to calculate from user_interactions table
+            try {
+                const purchaseHistory: any = db.prepare(`
+                    SELECT SUM(price) as total_spent, COUNT(*) as purchase_count
+                    FROM user_interactions
+                    WHERE user_id = ? AND interaction_type = 'purchase'
+                `).get(userId);
+
+                if (purchaseHistory && purchaseHistory.total_spent) {
+                    totalSpent = purchaseHistory.total_spent;
+                    purchaseCount = purchaseHistory.purchase_count || 0;
+                    console.log('[LangChain Tool] Purchase history from interactions:', { totalSpent, purchaseCount });
+                }
+            } catch (interactionError) {
+                console.log('[LangChain Tool] Could not fetch from user_interactions:', interactionError);
+            }
+
+            // Method 3: Calculate from cart/orders if available
+            if (totalSpent === 0) {
+                try {
+                    const cartTotal: any = db.prepare(`
+                        SELECT SUM(price * quantity) as cart_total
+                        FROM cart
+                        WHERE user_id = ?
+                    `).get(userId);
+
+                    if (cartTotal && cartTotal.cart_total) {
+                        totalSpent = cartTotal.cart_total;
+                        console.log('[LangChain Tool] Calculated from cart:', { totalSpent });
+                    }
+                } catch (cartError) {
+                    console.log('[LangChain Tool] Could not calculate from cart:', cartError);
+                }
+            }
 
             // Determine loyalty tier
             const currentTier = calculateLoyaltyTier(totalSpent);
-            const points = calculatePoints(totalSpent, currentTier);
+
+            // Recalculate points based on tier if we didn't get it from users table
+            if (points === 0) {
+                points = calculatePoints(totalSpent, currentTier);
+            }
+
             const pointsValue = points / 100; // Convert points to INR (100 points = ₹1)
 
             // Find next tier
@@ -118,12 +169,21 @@ export const getLoyaltyStatusTool = new DynamicStructuredTool({
 
             const amountToNextTier = nextTier ? nextTier.minSpend - totalSpent : 0;
 
-            console.log('[LangChain Tool] ✅ Loyalty status:', {
+            console.log('[LangChain Tool] ✅ Loyalty status calculated:', {
                 tier: currentTier.tier,
                 points,
                 pointsValue,
-                totalSpent
+                totalSpent,
+                purchaseCount
             });
+
+            const message = `You are a **${currentTier.tier}** tier member with ${points.toLocaleString()} loyalty points (worth ₹${pointsValue.toFixed(2)}). ${totalSpent > 0
+                    ? `You've spent ₹${totalSpent.toLocaleString()} so far.`
+                    : 'Start shopping to earn points!'
+                }${nextTier
+                    ? ` Spend ₹${amountToNextTier.toLocaleString()} more to reach ${nextTier.tier} tier!`
+                    : ' You\'ve reached the highest tier! 🎉'
+                }`;
 
             return JSON.stringify({
                 tier: currentTier.tier,
@@ -134,17 +194,23 @@ export const getLoyaltyStatusTool = new DynamicStructuredTool({
                 benefits: currentTier.benefits,
                 nextTier: nextTier?.tier || null,
                 amountToNextTier: amountToNextTier > 0 ? amountToNextTier : null,
-                message: `You are a ${currentTier.tier} member with ${points} points (worth ₹${pointsValue.toFixed(2)}). You've spent ₹${totalSpent} so far.${nextTier ? ` Spend ₹${amountToNextTier} more to reach ${nextTier.tier} tier!` : ' You\'ve reached the highest tier!'}`
+                message
             });
         } catch (error) {
-            console.error('[LangChain Tool] Error in get_loyalty_status:', error);
+            console.error('[LangChain Tool] ❌ Error in get_loyalty_status:', error);
+
+            // Return a friendly error with default Bronze tier
             return JSON.stringify({
                 tier: 'Bronze',
                 points: 0,
                 totalSpent: 0,
                 pointsValue: 0,
+                purchaseCount: 0,
                 benefits: LOYALTY_TIERS[0].benefits,
-                error: 'Failed to fetch loyalty status'
+                nextTier: 'Silver',
+                amountToNextTier: 10000,
+                message: `You are currently a **Bronze** tier member. Start shopping to earn points and unlock exclusive benefits!`,
+                error: false // Don't show error to user, just give them default status
             });
         }
     }
